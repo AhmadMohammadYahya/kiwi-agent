@@ -1,19 +1,25 @@
-# AgentOps Course Agent
+# Kiwi
 
-A sandboxed, observable coding agent with a green matrix-themed Textual TUI, powered by LiteLLM (supports OpenAI, Anthropic, Gemini, Ollama, OpenRouter, etc.).
+A sandboxed, extensible AI agent harness with a Textual TUI, pluggable agent profiles (`coding`, `research`, `core`, and custom `module:ATTR` profiles), powered by LiteLLM (supports OpenAI, Anthropic, Gemini, Ollama, OpenRouter, etc.).
 
 ## Features
 
-- **Workspace Sandboxing**: Strictly confines all file reads, writes, edits, searches, and command execution to the configured workspace directory (blocks path traversal & symlink escapes).
-- **Command Line + Guardrails**: Runs shell commands inside the workspace with dangerous-command blocking, path-escape checks, timeout enforcement, environment scrubbing, and output truncation.
-- **Coding & Inspection Tools**: `read_file`, `write_file`, `edit_file`, `list_files`, `search_code`, `run_command`, `verify_code`, `remember`, `recall_memory`.
-- **Code Verification**: Syntax validation, linting/testing, and script execution directly via `verify_code` and `run_command`.
-- **Memory, Context Management & Checkpointing**:
-  - In-session conversation history with token-budgeted compaction.
-  - Persistent SQLite cross-session memory (`remember` / `recall_memory`) and resumable sessions.
-  - Checkpointing that saves both conversation state and workspace file snapshots so you can roll back cleanly.
-- **Usage Stats & Observability**: Live token counts (prompt / completion / total), estimated cost, elapsed time, and a dedicated steps & tool-calls inspector in the TUI.
-- **Green Textual TUI**: Features the **AgentOps Course Agent** ASCII art header, interactive chat, live tool-call trace panel, and slash commands.
+- **Reusable Core & Pluggable Profiles**: Built on a domain-agnostic `CoreAgent` + `AgentProfile` / `ToolSpec` framework (`coding`, `research`, `core`, plus custom profiles via `--profile module.path:ATTR` or `/profile`).
+- **Workspace & Alpine Docker Sandboxing**: Strict path/symlink confinement to the workspace directory, plus optional full container isolation using hardened Alpine Linux Docker images (`--docker`, `--docker-image alpine:3.20`).
+- **3-Tier Guardrails + Safety Classifier + Human-in-the-Loop**:
+  - Deterministic allow / ask-human (`ApprovalModal`) / hard-block tiers (with `curl` allowed).
+  - Two-stage `SafetyClassifier` (fast heuristics + LLM classification model) guarding prompts and commands.
+- **Extensibility (`AGENTS.md`, Skills & MCP)**:
+  - Auto-loads workspace `AGENTS.md` / `GEMINI.md` instructions.
+  - Install and load Skills (`kiwi skill install`, `load_skill`).
+  - Install and invoke MCP stdio servers (`kiwi mcp add`, `mcp_call`).
+- **Plan Mode & Subagents**: Read-only `/plan` + `/execute` workflow and isolated subagent delegation (`delegate_subagent` / `/subagent`).
+- **Web Search, Browser Use & Computer Use**: Internet search via Gemini Google Search grounding through LiteLLM (`web_search`), headless Playwright / HTTP browser automation (`browser_use`), and HITL-approved desktop actions (`computer_use`).
+- **Memory, Middle-Out Compaction & Recovery Checkpointing**:
+  - SQLite cross-session memory, resumable sessions (`--resume`, `/resume`, `/continue`), and event-driven recovery checkpoints (turn start, mutations, cancellations, network errors) with transient LLM retry backoff.
+  - Middle-out two-pass compaction that preserves the system prompt, oldest 10 messages, newest 10 messages, and verbatim extracted knowledge before summarizing only the middle narrative.
+- **Cross-Session Audit Log Web UI**: Searchable audit log across all sessions with interactive SVG charts for `p50`/`p90`/`p95`/`p99` latency, event categorization, and requests over time (`kiwi audit` or `/audit`).
+- **Textual TUI**: Single-window Markdown stream with inline live step spinner, per-step elapsed timing, slash command autocomplete, and live token/cost/time stats.
 
 ## Quick Start
 
@@ -23,22 +29,49 @@ source .venv/bin/activate
 
 # Configure your API key & model
 cp .env.example .env
-# Edit .env and set e.g. OPENAI_API_KEY=... and AGENTOPS_MODEL=openai/gpt-4o-mini
+# Edit .env and set e.g. OPENAI_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY
 
-# Launch the TUI pointed at a workspace
-agentops-agent --workspace /path/to/your/project --model openai/gpt-4o-mini
+# Launch Kiwi (coding profile)
+kiwi --workspace /path/to/your/project --model openai/gpt-4o-mini
+
+# Launch Kiwi Research profile
+kiwi --profile research --workspace /path/to/notes
+
+# Launch with Alpine Linux Docker sandboxing
+kiwi --docker --workspace /path/to/your/project
+
+# Resume your latest session
+kiwi --resume
+
+# Launch the Cross-Session Audit Log Web UI
+kiwi audit --port 8765
 ```
+
+## CLI Subcommands
+
+- `kiwi profiles` — List registered agent profiles
+- `kiwi mcp [list | add <name> <cmd> [args...] | remove <name>]` — Manage MCP stdio servers
+- `kiwi skill [list | install <name> <path-or-text> | remove <name>]` — Manage Skills
+- `kiwi audit [--port 8765]` — Start the Audit Log & Analytics Web UI
 
 ## TUI Slash Commands
 
 - `/help` — Show available commands
-- `/checkpoint [label]` — Save a conversation + workspace snapshot
-- `/checkpoints` — List saved checkpoints
-- `/restore <id>` — Restore conversation & workspace to a checkpoint
-- `/sessions` — List saved sessions
-- `/load <session_id>` — Load a previous session
-- `/memory` — Show persistent cross-session memories
-- `/compact` — Compact conversation context to save tokens
+- `/profile [name|mod:attr]` — List or switch agent profiles live
+- `/plan [on|off|task]` — Toggle read-only Plan Mode or plan a task
+- `/execute` — Exit Plan Mode and execute the plan
+- `/subagent [role |] <prompt>` — Call an isolated subagent
+- `/mcp <list|add|remove>` — Manage installed MCP servers
+- `/skill <list|install|remove>` — Manage installed Skills
+- `/audit [port]` — Launch the Audit Log Web UI in the background
+- `/docker [on|off|image]` — Toggle Alpine Linux Docker sandboxing
+- `/stop` — Gracefully stop a running turn (`Ctrl+X`)
+- `/continue` — Continue an interrupted or errored turn
+- `/resume [session_id]` — Resume and replay the latest (or specified) session
+- `/sessions` / `/load <session_id>` — List or load saved sessions
+- `/max-steps <N|auto>` — Set per-turn step cap or dynamic unlimited steps
+- `/checkpoint [label]` / `/checkpoints` / `/restore <id>` — Save, list, or restore checkpoints
+- `/memory [query]` — Inspect persistent cross-session memories
+- `/compact` — Run two-pass middle-out context compaction
 - `/model <name>` — Switch LiteLLM model at runtime
-- `/clear` — Start a fresh session
-- `/quit` — Exit the TUI
+- `/clear` / `/quit` — Start a fresh session or exit Kiwi
