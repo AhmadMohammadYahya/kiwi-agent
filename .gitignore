@@ -22,5 +22,11 @@ build/
 .kiwi/
 *.log
 
+# Local-only outputs & evolution visualization
+agent1/
+agent2/
+evolution.html
+cairo_real_estate_market_report.pdf
+
 # OS files
 .DS_Store
