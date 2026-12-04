@@ -190,3 +190,89 @@ def test_dynamic_steps_beyond_25_and_loop_guard(tmp_path: Path) -> None:
     res = loop_agent.run_turn("Loop forever")
     assert "identical consecutive tool calls" in res
     assert loop_agent.usage.tool_calls == 3
+
+
+def test_network_retry_error_checkpoint_and_session_resume(tmp_path: Path) -> None:
+    # 1. Transient error auto-retries and succeeds
+    attempts = {"n": 0}
+
+    def flaky_once(**_kwargs: Any) -> Any:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise ConnectionError("Connection reset by peer")
+        return _fake_response(content="Recovered after transient error!")
+
+    agent = CodingAgent(
+        AgentConfig(workspace=tmp_path, llm_max_retries=2, llm_retry_backoff_s=0.01),
+        completion_fn=flaky_once,
+    )
+    out = agent.run_turn("Test retry")
+    assert "Recovered" in out
+    assert attempts["n"] == 2
+    assert agent.session_status == "completed"
+
+    # 2. Persistent network error saves recovery checkpoint & resumes seamlessly in a new agent
+    def always_down(**_kwargs: Any) -> Any:
+        raise ConnectionError("503 Service Unavailable")
+
+    down_agent = CodingAgent(
+        AgentConfig(workspace=tmp_path, llm_max_retries=1, llm_retry_backoff_s=0.01, auto_checkpoint=True),
+        completion_fn=always_down,
+    )
+    err_out = down_agent.run_turn("Write summary.txt")
+    assert "Recovery checkpoint saved" in err_out
+    assert down_agent.session_status == "error"
+    cps = down_agent.list_checkpoints()
+    assert any("auto-error-step-" in c["label"] for c in cps)
+
+    # Resume in a fresh agent instance once network is back
+    resumed_agent = CodingAgent(
+        AgentConfig(workspace=tmp_path),
+        completion_fn=lambda **_: _fake_response(content="Finished after resume!"),
+    )
+    loaded = resumed_agent.resume_latest_session()
+    assert loaded is not None
+    assert loaded["session_id"] == down_agent.session_id
+    assert resumed_agent.session_status == "error"
+
+    resumed_out = resumed_agent.resume_turn()
+    assert "Finished after resume" in resumed_out
+    assert resumed_agent.session_status == "completed"
+
+
+def test_mutation_checkpoint_and_cancellation_recovery(tmp_path: Path) -> None:
+    calls = {"n": 0}
+
+    def write_then_cancel(**_kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return _fake_response(
+                tool_calls=[
+                    {
+                        "name": "write_file",
+                        "arguments": {"path": "draft.py", "content": "x = 1\n"},
+                    }
+                ]
+            )
+        return _fake_response(content="All done")
+
+    agent = CodingAgent(
+        AgentConfig(workspace=tmp_path, auto_checkpoint=True),
+        completion_fn=write_then_cancel,
+    )
+
+    def stop_after_first_tool(ev: AgentEvent) -> None:
+        if isinstance(ev, ToolCallFinished) and ev.tool_name == "write_file":
+            agent.request_stop()
+
+    out = agent.run_turn("Create draft.py", on_event=stop_after_first_tool)
+    assert "Stopped by user request" in out
+    assert agent.session_status == "interrupted"
+    labels = [c["label"] for c in agent.list_checkpoints()]
+    assert any("auto-mutation-step-" in lbl for lbl in labels)
+    assert any("auto-cancelled-step-" in lbl for lbl in labels)
+
+    # Resume the cancelled turn
+    final = agent.resume_turn()
+    assert "All done" in final
+    assert agent.session_status == "completed"

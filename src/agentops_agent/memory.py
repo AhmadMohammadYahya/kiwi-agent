@@ -136,6 +136,8 @@ class MemoryStore:
                     workspace TEXT NOT NULL,
                     model TEXT NOT NULL,
                     title TEXT DEFAULT '',
+                    status TEXT DEFAULT 'completed',
+                    step_count INTEGER DEFAULT 0,
                     messages_json TEXT NOT NULL,
                     usage_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
@@ -153,6 +155,15 @@ class MemoryStore:
                 );
                 """
             )
+            # Lightweight schema migration for existing DBs
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
+            }
+            if "status" not in cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN status TEXT DEFAULT 'completed'")
+            if "step_count" not in cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN step_count INTEGER DEFAULT 0")
 
     # ------------------------------------------------------------------
     # Persistent cross-session memories
@@ -224,6 +235,8 @@ class MemoryStore:
         messages: list[dict[str, Any]],
         usage: dict[str, Any],
         title: str = "",
+        status: str = "completed",
+        step_count: int = 0,
     ) -> None:
         now = _utc_now()
         if not title:
@@ -234,11 +247,13 @@ class MemoryStore:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO sessions (session_id, workspace, model, title, messages_json, usage_json, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO sessions (session_id, workspace, model, title, status, step_count, messages_json, usage_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     model = excluded.model,
                     title = CASE WHEN excluded.title != '' THEN excluded.title ELSE sessions.title END,
+                    status = excluded.status,
+                    step_count = excluded.step_count,
                     messages_json = excluded.messages_json,
                     usage_json = excluded.usage_json,
                     updated_at = excluded.updated_at
@@ -248,6 +263,8 @@ class MemoryStore:
                     workspace,
                     model,
                     title,
+                    status,
+                    step_count,
                     json.dumps(messages),
                     json.dumps(usage),
                     now,
@@ -268,13 +285,36 @@ class MemoryStore:
         data["usage"] = json.loads(data.pop("usage_json"))
         return data
 
+    def load_latest_session(self, workspace: str | None = None) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            if workspace:
+                row = conn.execute(
+                    """
+                    SELECT * FROM sessions
+                    WHERE workspace = ?
+                    ORDER BY updated_at DESC, rowid DESC
+                    LIMIT 1
+                    """,
+                    (workspace,),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM sessions ORDER BY updated_at DESC, rowid DESC LIMIT 1"
+                ).fetchone()
+        if row is None:
+            return None
+        data = dict(row)
+        data["messages"] = json.loads(data.pop("messages_json"))
+        data["usage"] = json.loads(data.pop("usage_json"))
+        return data
+
     def list_sessions(self, limit: int = 15) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT session_id, workspace, model, title, updated_at
+                SELECT session_id, workspace, model, title, status, step_count, updated_at
                 FROM sessions
-                ORDER BY updated_at DESC
+                ORDER BY updated_at DESC, rowid DESC
                 LIMIT ?
                 """,
                 (limit,),
@@ -309,10 +349,12 @@ class MemoryStore:
         step: int,
         messages: list[dict[str, Any]],
         sandbox: WorkspaceSandbox,
+        max_auto_checkpoints: int = 30,
     ) -> str:
         checkpoint_id = f"cp-{uuid.uuid4().hex[:8]}"
         snapshot = self._snapshot_workspace(sandbox)
         now = _utc_now()
+        resolved_label = label or f"step-{step}"
         with self._connect() as conn:
             conn.execute(
                 """
@@ -322,13 +364,28 @@ class MemoryStore:
                 (
                     checkpoint_id,
                     session_id,
-                    label or f"step-{step}",
+                    resolved_label,
                     step,
                     json.dumps(messages),
                     json.dumps(snapshot),
                     now,
                 ),
             )
+            # Prune oldest auto-checkpoints to keep SQLite lean
+            if resolved_label.startswith("auto-"):
+                conn.execute(
+                    """
+                    DELETE FROM checkpoints
+                    WHERE label LIKE 'auto-%'
+                      AND checkpoint_id NOT IN (
+                        SELECT checkpoint_id FROM checkpoints
+                        WHERE label LIKE 'auto-%'
+                        ORDER BY created_at DESC, rowid DESC
+                        LIMIT ?
+                      )
+                    """,
+                    (max_auto_checkpoints,),
+                )
         return checkpoint_id
 
     def list_checkpoints(self, session_id: str | None = None, limit: int = 20) -> list[dict[str, Any]]:

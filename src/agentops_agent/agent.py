@@ -34,6 +34,22 @@ from .usage import UsageTracker
 litellm.suppress_debug_info = True
 litellm.drop_params = True
 
+MUTATING_TOOLS = frozenset({"write_file", "edit_file", "run_command"})
+TRANSIENT_ERROR_MARKERS = (
+    "timeout",
+    "timed out",
+    "connection",
+    "rate limit",
+    "429",
+    "502",
+    "503",
+    "504",
+    "temporarily unavailable",
+    "service unavailable",
+    "overloaded",
+    "reset by peer",
+)
+
 
 SYSTEM_PROMPT_TEMPLATE = """You are the AgentOps Course Agent, a collaborative, conversational software engineering coding agent.
 You operate strictly inside the sandboxed workspace: {workspace}
@@ -87,6 +103,7 @@ class CodingAgent:
         self._completion_fn = completion_fn or litellm.completion
 
         self.session_id: str = f"sess-{uuid.uuid4().hex[:8]}"
+        self.session_status: str = "completed"
         self.step_count: int = 0
         self.messages: list[dict[str, Any]] = [self._build_system_message()]
         self._stop_event = threading.Event()
@@ -136,6 +153,46 @@ class CodingAgent:
             ),
         )
 
+    @staticmethod
+    def _is_transient_error(exc: Exception) -> bool:
+        msg = f"{type(exc).__name__}: {exc}".lower()
+        return any(marker in msg for marker in TRANSIENT_ERROR_MARKERS)
+
+    def _call_llm_with_retry(
+        self,
+        tool_schemas: list[dict[str, Any]],
+        on_event: Callable[[AgentEvent], None] | None,
+    ) -> Any:
+        attempts = max(1, self.config.llm_max_retries + 1)
+        last_exc: Exception | None = None
+        for attempt in range(1, attempts + 1):
+            try:
+                return self._completion_fn(
+                    model=self.config.model,
+                    messages=self.messages,
+                    tools=tool_schemas,
+                    tool_choice="auto",
+                    temperature=self.config.temperature,
+                )
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                if attempt < attempts and self._is_transient_error(exc) and not self._stop_event.is_set():
+                    wait_s = self.config.llm_retry_backoff_s * attempt
+                    self._emit(
+                        on_event,
+                        SystemNotice(
+                            f"Transient LLM/network error (attempt {attempt}/{attempts}): {exc}. Retrying in {wait_s:.1f}s...",
+                            level="warning",
+                        ),
+                    )
+                    self._stop_event.wait(timeout=wait_s)
+                    if self._stop_event.is_set():
+                        raise
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
+
     def run_turn(
         self,
         user_prompt: str,
@@ -144,39 +201,63 @@ class CodingAgent:
     ) -> str:
         """Execute a full user turn dynamically until completion, stop request, or optional cap."""
         self.clear_stop()
-        if self.config.auto_checkpoint and len(self.messages) > 1:
-            cp_id = self.save_checkpoint(label=f"auto-before-turn-{self.step_count + 1}")
-            self._emit(on_event, SystemNotice(f"Auto-checkpoint saved: {cp_id}"))
+        if self.config.auto_checkpoint:
+            cp_id = self.save_checkpoint(label=f"auto-turn-start-{self.step_count + 1}")
+            self._emit(on_event, SystemNotice(f"Turn checkpoint saved: {cp_id}"))
 
         self.messages.append({"role": "user", "content": user_prompt})
-        tool_schemas = self.tools.get_openai_schemas()
+        self.save_session(status="active")
+        return self._execute_loop(on_event=on_event)
 
+    def resume_turn(
+        self,
+        *,
+        on_event: Callable[[AgentEvent], None] | None = None,
+    ) -> str:
+        """Continue an interrupted or errored turn from the saved message history."""
+        self.clear_stop()
+        if len(self.messages) <= 1:
+            msg = "Nothing to resume in this session yet."
+            self._emit(on_event, SystemNotice(msg, level="warning"))
+            return msg
+        self._emit(on_event, SystemNotice(f"Resuming session {self.session_id} from step {self.step_count}..."))
+        self.save_session(status="active")
+        return self._execute_loop(on_event=on_event)
+
+    def _execute_loop(
+        self,
+        *,
+        on_event: Callable[[AgentEvent], None] | None = None,
+    ) -> str:
+        tool_schemas = self.tools.get_openai_schemas()
         turn_step = 0
         recent_signatures: list[str] = []
 
         while True:
             if self._stop_event.is_set():
-                stop_msg = "Stopped by user request. Progress and session state have been saved."
+                cp_note = ""
+                if self.config.auto_checkpoint:
+                    cp_id = self.save_checkpoint(label=f"auto-cancelled-step-{self.step_count}")
+                    cp_note = f" Recovery checkpoint: {cp_id}."
+                stop_msg = (
+                    f"Stopped by user request.{cp_note} "
+                    "Use /continue to resume right where you left off."
+                )
                 self._emit(on_event, SystemNotice(stop_msg, level="warning"))
-                self.save_session()
+                self.save_session(status="interrupted")
                 return stop_msg
 
             turn_step += 1
             if self.config.max_steps > 0 and turn_step > self.config.max_steps:
                 limit_msg = (
                     f"Reached configured step limit ({self.config.max_steps}). "
-                    "You can ask me to continue or set /max-steps auto for unlimited dynamic steps."
+                    "Use /continue to keep going or /max-steps auto for unlimited dynamic steps."
                 )
                 self._emit(on_event, SystemNotice(limit_msg, level="warning"))
-                self.save_session()
+                self.save_session(status="interrupted")
                 return limit_msg
 
             self.step_count += 1
-
-            # Periodic safety checkpoint during long-running turns
-            if self.config.auto_checkpoint and turn_step > 1 and turn_step % 20 == 0:
-                cp_id = self.save_checkpoint(label=f"auto-step-{self.step_count}")
-                self._emit(on_event, SystemNotice(f"Long-run checkpoint saved: {cp_id}"))
 
             # Context window management
             if self.context_manager.needs_compaction(self.messages):
@@ -193,19 +274,21 @@ class CodingAgent:
                 ),
             )
 
-            # Call LLM
+            # Call LLM with transient retry
             t0 = time.perf_counter()
             try:
-                response = self._completion_fn(
-                    model=self.config.model,
-                    messages=self.messages,
-                    tools=tool_schemas,
-                    tool_choice="auto",
-                    temperature=self.config.temperature,
-                )
+                response = self._call_llm_with_retry(tool_schemas, on_event)
             except Exception as exc:  # noqa: BLE001
-                err_msg = f"LLM call failed ({self.config.model}): {exc}"
+                cp_note = ""
+                if self.config.auto_checkpoint:
+                    cp_id = self.save_checkpoint(label=f"auto-error-step-{self.step_count}")
+                    cp_note = f" Recovery checkpoint saved: {cp_id}."
+                err_msg = (
+                    f"LLM call failed ({self.config.model}): {exc}.{cp_note} "
+                    "Session saved — use /continue to retry from this exact step."
+                )
                 self._emit(on_event, AgentError(err_msg))
+                self.save_session(status="error")
                 return err_msg
             llm_duration = time.perf_counter() - t0
 
@@ -243,12 +326,23 @@ class CodingAgent:
                     )
 
                 step_sig_parts: list[str] = []
+                mutated = False
                 for tc in serialized_tcs:
-                    if self._stop_event.is_set():
-                        break
-
                     tc_id = tc["id"]
                     fn_name = tc["function"]["name"]
+
+                    if self._stop_event.is_set():
+                        # Keep message history valid for future resume
+                        self.messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc_id,
+                                "name": fn_name,
+                                "content": "[CANCELLED] Tool execution skipped due to user stop request.",
+                            }
+                        )
+                        continue
+
                     raw_args = tc["function"].get("arguments", "{}")
                     try:
                         parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
@@ -265,6 +359,9 @@ class CodingAgent:
                     )
                     result = self.tools.execute(fn_name, parsed_args)
                     self.usage.record_tool_call(result.duration_ms)
+                    if result.ok and fn_name in MUTATING_TOOLS:
+                        mutated = True
+
                     self._emit(
                         on_event,
                         ToolCallFinished(
@@ -286,39 +383,49 @@ class CodingAgent:
                         }
                     )
 
-                # Doom-loop guard: prevent infinite repetition of identical tool calls
-                step_sig = "|".join(step_sig_parts)
-                recent_signatures.append(step_sig)
-                limit = max(2, self.config.repeat_tool_limit)
-                if len(recent_signatures) >= limit and len(set(recent_signatures[-limit:])) == 1:
-                    loop_msg = (
-                        f"Detected {limit} identical consecutive tool calls ({step_sig[:80]}). "
-                        "Pausing so you can review or guide the next step."
-                    )
-                    self._emit(on_event, SystemNotice(loop_msg, level="warning"))
-                    self.save_session()
-                    return loop_msg
+                # Event-driven recovery checkpoint whenever workspace state mutated
+                if self.config.auto_checkpoint and mutated:
+                    cp_id = self.save_checkpoint(label=f"auto-mutation-step-{self.step_count}")
+                    self._emit(on_event, SystemNotice(f"State checkpoint saved: {cp_id}"))
 
-                self.save_session()
+                # Doom-loop guard: prevent infinite repetition of identical tool calls
+                if step_sig_parts:
+                    step_sig = "|".join(step_sig_parts)
+                    recent_signatures.append(step_sig)
+                    limit = max(2, self.config.repeat_tool_limit)
+                    if len(recent_signatures) >= limit and len(set(recent_signatures[-limit:])) == 1:
+                        loop_msg = (
+                            f"Detected {limit} identical consecutive tool calls ({step_sig[:80]}). "
+                            "Pausing so you can review or guide the next step."
+                        )
+                        self._emit(on_event, SystemNotice(loop_msg, level="warning"))
+                        self.save_session(status="interrupted")
+                        return loop_msg
+
+                self.save_session(status="active")
                 continue
 
             # Final assistant answer (no more tool calls)
             self.messages.append({"role": "assistant", "content": content})
             self._emit(on_event, AssistantMessage(step=turn_step, content=content, is_final=True))
-            self.save_session()
+            self.save_session(status="completed")
             return content
 
     # ------------------------------------------------------------------
     # Session, checkpoint, and context management helpers
     # ------------------------------------------------------------------
 
-    def save_session(self) -> None:
+    def save_session(self, status: str | None = None) -> None:
+        if status is not None:
+            self.session_status = status
         self.memory_store.save_session(
             session_id=self.session_id,
             workspace=str(self.workspace_root),
             model=self.config.model,
             messages=self.messages,
             usage=self.usage.to_dict(),
+            status=self.session_status,
+            step_count=self.step_count,
         )
 
     def load_session(self, session_id: str) -> dict[str, Any]:
@@ -328,6 +435,19 @@ class CodingAgent:
         self.session_id = data["session_id"]
         self.messages = data["messages"]
         self.usage.load_dict(data["usage"])
+        self.session_status = str(data.get("status", "completed"))
+        self.step_count = int(data.get("step_count", 0))
+        return data
+
+    def resume_latest_session(self) -> dict[str, Any] | None:
+        data = self.memory_store.load_latest_session(str(self.workspace_root))
+        if data is None:
+            return None
+        self.session_id = data["session_id"]
+        self.messages = data["messages"]
+        self.usage.load_dict(data["usage"])
+        self.session_status = str(data.get("status", "completed"))
+        self.step_count = int(data.get("step_count", 0))
         return data
 
     def list_sessions(self) -> list[dict[str, Any]]:
@@ -335,6 +455,7 @@ class CodingAgent:
 
     def reset_session(self) -> str:
         self.session_id = f"sess-{uuid.uuid4().hex[:8]}"
+        self.session_status = "completed"
         self.step_count = 0
         self.usage = UsageTracker()
         self.messages = [self._build_system_message()]

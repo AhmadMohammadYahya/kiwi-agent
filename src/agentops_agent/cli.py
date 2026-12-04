@@ -71,6 +71,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Disable automatic checkpointing before each turn.",
     )
     parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="latest",
+        default=None,
+        metavar="SESSION_ID",
+        help="Resume the latest session for this workspace (or a specific SESSION_ID).",
+    )
+    parser.add_argument(
         "--once",
         type=str,
         default=None,
@@ -130,13 +138,21 @@ def main(argv: list[str] | None = None) -> None:
     config = AgentConfig(**config_kwargs)  # type: ignore[arg-type]
     agent = CodingAgent(config)
 
+    resumed = False
+    if args.resume:
+        if args.resume == "latest":
+            resumed = agent.resume_latest_session() is not None
+        else:
+            agent.load_session(args.resume)
+            resumed = True
+
     if args.once:
         agent.set_approval_callback(_cli_approval_prompt)
         agent.run_turn(args.once, on_event=_print_cli_event)
         print(f"\nUsage: {agent.usage.format_compact()}")
         return
 
-    app = AgentOpsTUI(agent)
+    app = AgentOpsTUI(agent, resumed=resumed)
     app.run()
 
 

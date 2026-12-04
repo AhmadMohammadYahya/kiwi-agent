@@ -18,6 +18,8 @@ class AgentConfig(BaseModel):
         default_factory=lambda: int(os.getenv("AGENTOPS_MAX_STEPS", "0"))
     )  # 0 = dynamic / unlimited (with loop guard & user interrupt)
     repeat_tool_limit: int = 4
+    llm_max_retries: int = 2
+    llm_retry_backoff_s: float = 1.5
     max_context_tokens: int = Field(
         default_factory=lambda: int(os.getenv("AGENTOPS_MAX_CONTEXT_TOKENS", "32000"))
     )

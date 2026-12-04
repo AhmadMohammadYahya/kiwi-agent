@@ -64,6 +64,20 @@ async def test_tui_mounts_with_green_banner_and_handles_commands(tmp_path: Path)
         await pilot.pause(0.3)
 
         assert agent.usage.total_tokens == 35
+        step_sidebar = app.query_one("#step-status-body", Static)
+        assert "Step 1" in str(step_sidebar.render())
+
+        # Clear and /resume should reload the saved session
+        old_session = agent.session_id
+        prompt_input.value = "/clear"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.session_id != old_session
+
+        prompt_input.value = "/resume"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.session_id == old_session
 
 
 @pytest.mark.asyncio
@@ -117,3 +131,34 @@ async def test_tui_approval_modal_flow(tmp_path: Path) -> None:
         await pilot.pause(0.35)
 
         assert not (tmp_path / "to_delete").exists()
+
+
+@pytest.mark.asyncio
+async def test_tui_slash_command_autocomplete(tmp_path: Path) -> None:
+    agent = CodingAgent(AgentConfig(workspace=tmp_path), completion_fn=_simple_completion)
+    app = AgentOpsTUI(agent)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        prompt_input = app.query_one("#prompt-input", Input)
+        menu = app.query_one("#slash-menu", Static)
+
+        # Typing '/ch' opens the slash autocomplete menu with /checkpoint and /checkpoints
+        prompt_input.value = "/ch"
+        await pilot.pause()
+        assert menu.has_class("visible")
+
+        # Arrow down selects the second match (/checkpoints), Tab autocompletes it
+        await pilot.press("down")
+        await pilot.pause()
+        await pilot.press("tab")
+        await pilot.pause()
+        assert prompt_input.value == "/checkpoints"
+        assert not menu.has_class("visible")
+
+        # Typing '/mo' and pressing Tab completes '/model ' (with trailing space for arg)
+        prompt_input.value = "/mo"
+        await pilot.pause()
+        assert menu.has_class("visible")
+        await pilot.press("tab")
+        await pilot.pause()
+        assert prompt_input.value == "/model "

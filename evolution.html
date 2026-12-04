@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentOps Course Agent — Evolution</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --tint: #f5f5f5;
+      --ink: #000000;
+      --border: #000000;
+      --rule: #d4d4d4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.45;
+      padding: 36px 24px 72px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 20px 24px;
+      background: var(--ink);
+      color: var(--bg);
+      border: 2px solid var(--ink);
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .branch-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink);
+      background: var(--bg);
+      padding: 6px 14px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .kpi-name {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    section {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--ink);
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--ink);
+    }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+
+    .chart-box {
+      background: var(--tint);
+      border: 1px solid var(--ink);
+      padding: 16px;
+    }
+
+    .chart-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 12px;
+    }
+
+    .matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    .matrix th, .matrix td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .matrix th {
+      color: var(--bg);
+      background: var(--ink);
+      font-weight: 700;
+    }
+
+    .matrix tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .badge-v1 {
+      background: var(--tint);
+      border: 1px solid var(--ink);
+      color: var(--ink);
+    }
+
+    .badge-v2 {
+      background: var(--ink);
+      border: 1px solid var(--ink);
+      color: var(--bg);
+    }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      position: relative;
+      padding-left: 26px;
+    }
+
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 12px;
+      bottom: 12px;
+      width: 2px;
+      background: var(--ink);
+    }
+
+    .commit-card {
+      position: relative;
+      background: var(--bg);
+      border: 2px solid var(--ink);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .commit-card::before {
+      content: "";
+      position: absolute;
+      left: -26px;
+      top: 24px;
+      width: 14px;
+      height: 14px;
+      background: var(--ink);
+      border: 3px solid var(--bg);
+      outline: 2px solid var(--ink);
+    }
+
+    .commit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .commit-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .commit-hash {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--bg);
+      background: var(--ink);
+      padding: 4px 10px;
+    }
+
+    .commit-msg {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .commit-date {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .stat-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .arch-box {
+      border: 1px solid var(--ink);
+      background: var(--tint);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .arch-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--ink);
+      color: var(--ink);
+      padding: 4px 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    details {
+      border-top: 1px solid var(--rule);
+      padding-top: 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--ink);
+      user-select: none;
+    }
+
+    .file-list {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+    }
+
+    .file-row {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 120px 160px;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .bar-track {
+      height: 8px;
+      background: #e5e5e5;
+      border: 1px solid var(--ink);
+      display: flex;
+    }
+
+    .bar-add { background: #000000; height: 100%; }
+    .bar-del {
+      background: repeating-linear-gradient(
+        45deg,
+        #000000,
+        #000000 2px,
+        #ffffff 2px,
+        #ffffff 4px
+      );
+      height: 100%;
+    }
+
+    @media (max-width: 640px) {
+      .file-row { grid-template-columns: 1fr auto; }
+      .bar-track { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>AgentOps Course Agent — Evolution</h1>
+      <span class="branch-pill">branch: main • HEAD 9794c7b</span>
+    </header>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <section>
+      <h2>Metrics Across Rounds</h2>
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title">Core Agent Lines of Code (src/agentops_agent)</div>
+          <svg id="chart-loc" viewBox="0 0 420 170" width="100%"></svg>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">Automated Tests &amp; Capabilities</div>
+          <svg id="chart-tests" viewBox="0 0 420 170" width="100%"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Capability Evolution</h2>
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th>Round 1 (8e11a37)</th>
+            <th>Round 2 (9794c7b)</th>
+          </tr>
+        </thead>
+        <tbody id="capability-body"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Round-by-Round Architecture &amp; Commits</h2>
+      <div class="timeline" id="timeline"></div>
+    </section>
+  </div>
+
+  <script>
+    const ARCH_ROUND_1 = `
+      <svg viewBox="0 0 960 270" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <defs>
+          <marker id="arrow1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000"/>
+          </marker>
+        </defs>
+
+        <!-- Textual TUI (Split Panes) -->
+        <rect x="16" y="20" width="210" height="230" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="16" y="20" width="210" height="28" fill="#000000"/>
+        <text x="121" y="39" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">Textual TUI (Split)</text>
+        <rect x="28" y="60" width="90" height="92" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="73" y="102" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Chat</text>
+        <text x="73" y="117" fill="#000000" font-size="10" text-anchor="middle">Pane</text>
+        <rect x="126" y="60" width="88" height="92" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="170" y="102" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Steps /</text>
+        <text x="170" y="117" fill="#000000" font-size="10" text-anchor="middle">Tools</text>
+        <rect x="28" y="164" width="186" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="121" y="184" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Usage Bar (Tok / Time)</text>
+        <rect x="28" y="206" width="186" height="32" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="121" y="226" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Prompt Input + /cmds</text>
+
+        <!-- CodingAgent Loop -->
+        <rect x="276" y="20" width="220" height="148" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="276" y="20" width="220" height="28" fill="#000000"/>
+        <text x="386" y="39" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">CodingAgent (Max 25)</text>
+        <text x="386" y="72" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">LiteLLM Completion</text>
+        <text x="386" y="94" fill="#000000" font-size="10" text-anchor="middle">Fixed 25-Step Loop</text>
+        <text x="386" y="114" fill="#000000" font-size="10" text-anchor="middle">Context Compaction</text>
+        <text x="386" y="134" fill="#000000" font-size="10" text-anchor="middle">UsageTracker + Events</text>
+        <text x="386" y="154" fill="#000000" font-size="10" text-anchor="middle">drop_params = True</text>
+
+        <!-- Memory & Checkpoints -->
+        <rect x="276" y="186" width="220" height="64" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <text x="386" y="212" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">SQLite MemoryStore</text>
+        <text x="386" y="232" fill="#000000" font-size="10" text-anchor="middle">Sessions • Memories • Checkpoints</text>
+
+        <!-- ToolRegistry -->
+        <rect x="546" y="20" width="180" height="230" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="546" y="20" width="180" height="28" fill="#000000"/>
+        <text x="636" y="39" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">ToolRegistry (9)</text>
+        <text x="636" y="72" fill="#000000" font-size="10" text-anchor="middle">read_file / write_file</text>
+        <text x="636" y="94" fill="#000000" font-size="10" text-anchor="middle">edit_file / list_files</text>
+        <text x="636" y="116" fill="#000000" font-size="10" text-anchor="middle">search_code</text>
+        <text x="636" y="138" fill="#000000" font-size="10" text-anchor="middle">verify_code</text>
+        <text x="636" y="160" fill="#000000" font-size="10" text-anchor="middle">run_command</text>
+        <text x="636" y="182" fill="#000000" font-size="10" text-anchor="middle">remember / recall</text>
+        <rect x="562" y="202" width="148" height="34" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="636" y="223" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">WorkspaceSandbox</text>
+
+        <!-- 2-Tier Guardrails -->
+        <rect x="768" y="20" width="176" height="230" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="768" y="20" width="176" height="28" fill="#000000"/>
+        <text x="856" y="39" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">2-Tier Guardrails</text>
+        <rect x="784" y="70" width="144" height="48" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="856" y="91" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">ALLOW</text>
+        <text x="856" y="108" fill="#000000" font-size="9" text-anchor="middle">Safe local cmds</text>
+        <rect x="784" y="136" width="144" height="58" fill="#000000"/>
+        <text x="856" y="160" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">BLOCK</text>
+        <text x="856" y="178" fill="#ffffff" font-size="9" text-anchor="middle">Risky + curl + sudo</text>
+        <text x="856" y="226" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Scrubbed Env</text>
+
+        <!-- Connectors -->
+        <line x1="226" y1="94" x2="274" y2="94" stroke="#000000" stroke-width="2" marker-end="url(#arrow1)" marker-start="url(#arrow1)"/>
+        <line x1="386" y1="168" x2="386" y2="184" stroke="#000000" stroke-width="2" marker-end="url(#arrow1)" marker-start="url(#arrow1)"/>
+        <line x1="496" y1="94" x2="544" y2="94" stroke="#000000" stroke-width="2" marker-end="url(#arrow1)" marker-start="url(#arrow1)"/>
+        <line x1="726" y1="156" x2="766" y2="156" stroke="#000000" stroke-width="2" marker-end="url(#arrow1)"/>
+      </svg>
+    `;
+
+    const ARCH_ROUND_2 = `
+      <svg viewBox="0 0 960 290" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <defs>
+          <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000"/>
+          </marker>
+        </defs>
+
+        <!-- Unified Textual TUI -->
+        <rect x="16" y="18" width="210" height="254" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="16" y="18" width="210" height="28" fill="#000000"/>
+        <text x="121" y="37" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">Unified TUI Stream</text>
+        <rect x="28" y="58" width="186" height="96" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="121" y="84" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Inline Conversation</text>
+        <text x="121" y="102" fill="#000000" font-size="10" text-anchor="middle">+ Agent Narration</text>
+        <text x="121" y="120" fill="#000000" font-size="10" text-anchor="middle">+ Steps &amp; Tool Calls</text>
+        <text x="121" y="138" fill="#000000" font-size="10" text-anchor="middle">+ Notices</text>
+        <rect x="28" y="166" width="186" height="44" fill="#000000"/>
+        <text x="121" y="185" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">ApprovalModal (HITL)</text>
+        <text x="121" y="201" fill="#ffffff" font-size="9" text-anchor="middle">Approve (Y) / Deny (N)</text>
+        <rect x="28" y="222" width="186" height="36" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="121" y="244" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Input • /stop • Ctrl+X</text>
+
+        <!-- Dynamic CodingAgent Loop -->
+        <rect x="276" y="18" width="220" height="164" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="276" y="18" width="220" height="28" fill="#000000"/>
+        <text x="386" y="37" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">Dynamic CodingAgent</text>
+        <text x="386" y="68" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">Unlimited Dynamic Loop</text>
+        <text x="386" y="88" fill="#000000" font-size="10" text-anchor="middle">Conversational Prompt</text>
+        <text x="386" y="108" fill="#000000" font-size="10" text-anchor="middle">Doom-Loop Guard (x4)</text>
+        <text x="386" y="128" fill="#000000" font-size="10" text-anchor="middle">Stop Event (Ctrl+X)</text>
+        <text x="386" y="148" fill="#000000" font-size="10" text-anchor="middle">Auto-Checkpoint / 20 steps</text>
+        <text x="386" y="168" fill="#000000" font-size="10" text-anchor="middle">Context Compaction</text>
+
+        <!-- Memory & Checkpoints -->
+        <rect x="276" y="198" width="220" height="74" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <text x="386" y="224" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">SQLite MemoryStore</text>
+        <text x="386" y="244" fill="#000000" font-size="10" text-anchor="middle">Sessions • Memories</text>
+        <text x="386" y="260" fill="#000000" font-size="10" text-anchor="middle">Workspace Checkpoints</text>
+
+        <!-- ToolRegistry -->
+        <rect x="546" y="18" width="180" height="254" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="546" y="18" width="180" height="28" fill="#000000"/>
+        <text x="636" y="37" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">ToolRegistry (9)</text>
+        <text x="636" y="72" fill="#000000" font-size="10" text-anchor="middle">read / write / edit</text>
+        <text x="636" y="94" fill="#000000" font-size="10" text-anchor="middle">list / search / verify</text>
+        <text x="636" y="116" fill="#000000" font-size="10" text-anchor="middle">remember / recall</text>
+        <rect x="562" y="132" width="148" height="50" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="636" y="153" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">run_command</text>
+        <text x="636" y="170" fill="#000000" font-size="9" text-anchor="middle">+ approval_callback</text>
+        <rect x="562" y="200" width="148" height="52" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="636" y="222" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">WorkspaceSandbox</text>
+        <text x="636" y="239" fill="#000000" font-size="9" text-anchor="middle">Path + Symlink Lock</text>
+
+        <!-- 3-Tier Guardrails -->
+        <rect x="768" y="18" width="176" height="254" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="768" y="18" width="176" height="28" fill="#000000"/>
+        <text x="856" y="37" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">3-Tier Guardrails</text>
+        <rect x="784" y="60" width="144" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="856" y="82" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">1. ALLOW</text>
+        <text x="856" y="100" fill="#000000" font-size="9" text-anchor="middle">Safe cmds + curl</text>
+        <rect x="784" y="126" width="144" height="60" fill="#f5f5f5" stroke="#000000" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="856" y="149" fill="#000000" font-size="11" font-weight="700" text-anchor="middle">2. ASK HUMAN</text>
+        <text x="856" y="167" fill="#000000" font-size="9" text-anchor="middle">rm -rf • sudo • paths</text>
+        <rect x="784" y="198" width="144" height="56" fill="#000000"/>
+        <text x="856" y="220" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">3. HARD BLOCK</text>
+        <text x="856" y="238" fill="#ffffff" font-size="9" text-anchor="middle">rm -rf / • mkfs • dd</text>
+
+        <!-- Connectors -->
+        <line x1="226" y1="100" x2="274" y2="100" stroke="#000000" stroke-width="2" marker-end="url(#arrow2)" marker-start="url(#arrow2)"/>
+        <line x1="386" y1="182" x2="386" y2="196" stroke="#000000" stroke-width="2" marker-end="url(#arrow2)" marker-start="url(#arrow2)"/>
+        <line x1="496" y1="100" x2="544" y2="100" stroke="#000000" stroke-width="2" marker-end="url(#arrow2)" marker-start="url(#arrow2)"/>
+        <line x1="726" y1="156" x2="766" y2="156" stroke="#000000" stroke-width="2" marker-end="url(#arrow2)"/>
+        <!-- HITL approval feedback arc -->
+        <path d="M 856 186 L 856 282 L 121 282 L 121 212" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow2)"/>
+      </svg>
+    `;
+
+    const COMMITS = [
+      {
+        round: 1,
+        hash: "8e11a37",
+        date: "2026-12-04 20:00:16 +0400",
+        title: "Initial commit: AgentOps Course Agent with Textual TUI and sample output",
+        filesChanged: 30,
+        insertions: 6680,
+        deletions: 0,
+        coreLoc: 2607,
+        tests: 13,
+        capabilities: 9,
+        architectureSvg: ARCH_ROUND_1,
+        highlights: [
+          "Workspace Sandbox",
+          "2-Tier Guardrails",
+          "9 Sandboxed Tools",
+          "SQLite Memory & Checkpoints",
+          "Context Compaction",
+          "LiteLLM Multi-Provider",
+          "Usage Stats",
+          "Split Textual TUI",
+          "agent1 Output"
+        ],
+        files: [
+          { path: "src/agentops_agent/tools.py", add: 584, del: 0 },
+          { path: "src/agentops_agent/tui.py", add: 427, del: 0 },
+          { path: "src/agentops_agent/memory.py", add: 406, del: 0 },
+          { path: "src/agentops_agent/agent.py", add: 334, del: 0 },
+          { path: "src/agentops_agent/guardrails.py", add: 215, del: 0 },
+          { path: "src/agentops_agent/cli.py", add: 130, del: 0 },
+          { path: "src/agentops_agent/usage.py", add: 109, del: 0 },
+          { path: "src/agentops_agent/sandbox.py", add: 98, del: 0 },
+          { path: "src/agentops_agent/events.py", add: 62, del: 0 },
+          { path: "src/agentops_agent/config.py", add: 39, del: 0 },
+          { path: "tests/* (4 suites)", add: 369, del: 0 },
+          { path: "agent1/* (11 files)", add: 3789, del: 0 }
+        ]
+      },
+      {
+        round: 2,
+        hash: "9794c7b",
+        date: "2026-12-04 20:09:19 +0400",
+        title: "Dynamic steps, unified conversational TUI, HITL approval modal, allow curl, refined dark-green theme",
+        filesChanged: 18,
+        insertions: 1174,
+        deletions: 189,
+        coreLoc: 2997,
+        tests: 15,
+        capabilities: 15,
+        architectureSvg: ARCH_ROUND_2,
+        highlights: [
+          "Dynamic Unlimited Steps",
+          "Doom-Loop Guard",
+          "Ctrl+X / /stop Interrupt",
+          "Unified Conversation + Tools Feed",
+          "Conversational Narration",
+          "3-Tier Guardrails + HITL ApprovalModal",
+          "curl Allowed",
+          "Charcoal + Green TUI",
+          "agent2 Output"
+        ],
+        files: [
+          { path: "agent2/index.html", add: 451, del: 0 },
+          { path: "src/agentops_agent/tui.py", add: 220, del: 85 },
+          { path: "src/agentops_agent/guardrails.py", add: 86, del: 42 },
+          { path: "src/agentops_agent/agent.py", add: 80, del: 12 },
+          { path: "tests/test_tui.py", add: 63, del: 0 },
+          { path: "tests/test_memory_and_agent.py", add: 45, del: 0 },
+          { path: "src/agentops_agent/tools.py", add: 30, del: 3 },
+          { path: "tests/test_tools.py", add: 26, del: 2 },
+          { path: "tests/test_sandbox_and_guardrails.py", add: 19, del: 8 },
+          { path: "src/agentops_agent/cli.py", add: 17, del: 3 },
+          { path: "agent1/* (5 files)", add: 130, del: 29 },
+          { path: "src/agentops_agent/config.py & events.py", add: 7, del: 5 }
+        ]
+      }
+    ];
+
+    const CAPABILITY_MATRIX = [
+      ["Per-Turn Step Limit", "Fixed 25 steps", "Dynamic unlimited + doom-loop guard + Ctrl+X stop"],
+      ["TUI Layout", "Split chat & trace panes", "Unified chronological conversation + tool feed"],
+      ["Agent Tone", "Silent tool execution", "Conversational narration before & between tools"],
+      ["Command Guardrails", "2-tier (allow / block)", "3-tier (allow / HITL ApprovalModal / hard block)"],
+      ["curl Support", "Blocked", "Allowed directly (shell pipes still guarded)"],
+      ["Test Suite", "13 passing tests", "15 passing tests (incl. 28-step & modal tests)"],
+      ["Generated Workspaces", "agent1", "agent1 + agent2"]
+    ];
+
+    const latest = COMMITS[COMMITS.length - 1];
+    const kpis = [
+      { name: "Rounds", value: COMMITS.length },
+      { name: "Core Agent LOC", value: latest.coreLoc.toLocaleString() },
+      { name: "Passing Tests", value: latest.tests },
+      { name: "Tools", value: 9 },
+      { name: "Generated Outputs", value: 2 }
+    ];
+
+    document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
+      <div class="kpi-card">
+        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-name">${k.name}</div>
+      </div>
+    `).join("");
+
+    function renderBarChart(svgId, series) {
+      const svg = document.getElementById(svgId);
+      const maxVal = Math.max(...series.map(s => s.value), 1);
+      const barWidth = 96;
+      const gap = 64;
+      const startX = 64;
+      const baseY = 135;
+      const maxH = 95;
+
+      let html = `<line x1="28" y1="${baseY}" x2="392" y2="${baseY}" stroke="#000000" stroke-width="1.5"/>`;
+      series.forEach((item, idx) => {
+        const h = Math.max(8, Math.round((item.value / maxVal) * maxH));
+        const x = startX + idx * (barWidth + gap);
+        const y = baseY - h;
+        const fill = idx === series.length - 1 ? "#000000" : "#ffffff";
+        html += `
+          <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" fill="${fill}" stroke="#000000" stroke-width="2" />
+          <text x="${x + barWidth / 2}" y="${y - 8}" fill="#000000" font-size="13" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.value.toLocaleString()}</text>
+          <text x="${x + barWidth / 2}" y="${baseY + 20}" fill="#000000" font-size="12" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.label}</text>
+        `;
+      });
+      svg.innerHTML = html;
+    }
+
+    renderBarChart("chart-loc", COMMITS.map(c => ({ label: `R${c.round} • ${c.hash}`, value: c.coreLoc })));
+    renderBarChart("chart-tests", COMMITS.map(c => ({ label: `R${c.round} (${c.capabilities} cap)`, value: c.tests })));
+
+    document.getElementById("capability-body").innerHTML = CAPABILITY_MATRIX.map(([cap, v1, v2]) => `
+      <tr>
+        <td><strong>${cap}</strong></td>
+        <td><span class="badge badge-v1">${v1}</span></td>
+        <td><span class="badge badge-v2">${v2}</span></td>
+      </tr>
+    `).join("");
+
+    document.getElementById("timeline").innerHTML = COMMITS.map((c, idx) => {
+      const maxDelta = Math.max(...c.files.map(f => f.add + f.del), 1);
+      const fileRows = c.files.map(f => {
+        const addPct = Math.round((f.add / maxDelta) * 100);
+        const delPct = Math.round((f.del / maxDelta) * 100);
+        return `
+          <div class="file-row">
+            <span>${f.path}</span>
+            <span>+${f.add} / -${f.del}</span>
+            <div class="bar-track">
+              <div class="bar-add" style="width:${addPct}%"></div>
+              <div class="bar-del" style="width:${delPct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <article class="commit-card">
+          <div class="commit-head">
+            <div class="commit-title-wrap">
+              <span class="commit-hash">ROUND ${c.round} • ${c.hash}</span>
+              <span class="commit-msg">${c.title}</span>
+            </div>
+            <span class="commit-date">${c.date}</span>
+          </div>
+          <div class="stat-row">
+            <span>${c.filesChanged} files</span>
+            <span>+${c.insertions.toLocaleString()}</span>
+            <span>-${c.deletions.toLocaleString()}</span>
+          </div>
+          <div class="arch-box">
+            <div class="arch-title">Round ${c.round} Architecture</div>
+            ${c.architectureSvg}
+          </div>
+          <div class="chips">
+            ${c.highlights.map(h => `<span class="chip">${h}</span>`).join("")}
+          </div>
+          <details ${idx === COMMITS.length - 1 ? "open" : ""}>
+            <summary>Changed Files</summary>
+            <div class="file-list">${fileRows}</div>
+          </details>
+        </article>
+      `;
+    }).join("");
+  </script>
+</body>
+</html>
