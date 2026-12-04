@@ -168,3 +168,7 @@ RESEARCH_PROFILE = register_profile(
 )
 
 register_profile(GENERIC_PROFILE)
+
+# Import and register Cairo Real Estate profile
+from .cairo_real_estate import CAIRO_REAL_ESTATE_PROFILE  # noqa: E402, F401
+

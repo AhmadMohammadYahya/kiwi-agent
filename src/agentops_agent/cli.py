@@ -42,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--profile",
         type=str,
         default="coding",
-        help="Agent profile to run: coding, research, core, or 'module.path:PROFILE' (default: coding).",
+        help="Agent profile to run: coding, research, cairo_real_estate, core, or 'module.path:PROFILE' (default: coding).",
     )
     parser.add_argument(
         "-w",
