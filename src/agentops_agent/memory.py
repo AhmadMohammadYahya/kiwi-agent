@@ -36,16 +36,23 @@ NARRATIVE_SUMMARY_HEADER = "[Compacted Narrative Summary of Earlier Turns]"
 
 
 class ContextManager:
-    """Two-pass context manager:
+    """Middle-out two-pass context manager:
     1. Preserve the system prompt verbatim.
-    2. Scan the full context to extract all relevant technical knowledge WITHOUT summarization
-       (carrying forward any previously extracted knowledge across compaction rounds).
-    3. Summarize only the remaining older narrative turns.
+    2. Preserve the oldest `keep_initial` (default 10) conversation messages intact.
+    3. Preserve the newest `keep_recent` (default 10) conversation messages intact.
+    4. Scan the full context to extract all relevant knowledge WITHOUT summarization.
+    5. Summarize only the compacted middle turns between head and tail.
     """
 
-    def __init__(self, max_context_tokens: int = 32_000, keep_recent: int = 10) -> None:
+    def __init__(
+        self,
+        max_context_tokens: int = 32_000,
+        keep_recent: int = 10,
+        keep_initial: int = 10,
+    ) -> None:
         self.max_context_tokens = max_context_tokens
         self.keep_recent = keep_recent
+        self.keep_initial = keep_initial
 
     def estimate(self, messages: list[dict[str, Any]]) -> int:
         return estimate_tokens(messages)
@@ -160,40 +167,61 @@ class ContextManager:
         summary_fn: Callable[[str], str] | None = None,
         extract_fn: Callable[[str], str] | None = None,
     ) -> tuple[list[dict[str, Any]], str]:
-        """Two-pass compaction:
-        1. Keep system prompt verbatim.
-        2. Extract all relevant knowledge from the full context without summarization.
-        3. Summarize only the remaining older narrative turns while keeping recent turns intact.
+        """Middle-out two-pass compaction:
+        1. Keep primary system prompt verbatim.
+        2. Keep the oldest `keep_initial` (default 10) messages intact.
+        3. Keep the newest `keep_recent` (default 10) messages intact.
+        4. Extract all relevant knowledge from the full context without summarization.
+        5. Summarize only the middle turns between head and tail.
         """
-        if len(messages) <= self.keep_recent + 1:
-            return messages, "Context is already compact."
-
         # 1. Preserve primary system prompt verbatim
         system_msgs = [m for m in messages[:1] if m.get("role") == "system"]
-        body = messages[len(system_msgs) :]
+        raw_body = messages[len(system_msgs) :]
 
-        # Choose a safe split index so we never orphan a 'tool' message from its assistant tool_calls.
-        split_idx = max(0, len(body) - self.keep_recent)
-        while split_idx < len(body) and body[split_idx].get("role") == "tool":
-            split_idx += 1
+        # Separate any previous compaction system blocks from actual conversation turns
+        prior_summaries: list[str] = []
+        convo: list[dict[str, Any]] = []
+        for m in raw_body:
+            content = str(m.get("content") or "").strip()
+            if m.get("role") == "system" and content.startswith(EXTRACTED_KNOWLEDGE_HEADER):
+                continue  # Carried forward verbatim by extract_verbatim_knowledge(messages)
+            if m.get("role") == "system" and content.startswith(NARRATIVE_SUMMARY_HEADER):
+                body_txt = content[len(NARRATIVE_SUMMARY_HEADER) :].strip()
+                if body_txt:
+                    prior_summaries.append(body_txt)
+                continue
+            convo.append(m)
 
-        if split_idx <= 1:
-            return messages, "Not enough older turns to compact."
+        if len(convo) <= self.keep_initial + self.keep_recent:
+            return messages, "Context is already compact (preserving oldest and recent messages)."
 
-        older = body[:split_idx]
-        recent = body[split_idx:]
+        # 2. Compute safe head boundary (never split an assistant tool_calls from its tool results)
+        head_end = min(self.keep_initial, len(convo))
+        while head_end < len(convo) and convo[head_end].get("role") == "tool":
+            head_end += 1
 
-        # 2. Pass 1 — Full-context verbatim knowledge extraction (no summarization)
+        # 3. Compute safe tail boundary (never orphan a leading 'tool' message)
+        tail_start = max(head_end, len(convo) - self.keep_recent)
+        while tail_start < len(convo) and convo[tail_start].get("role") == "tool":
+            tail_start += 1
+
+        if tail_start - head_end <= 1:
+            return messages, "Not enough middle turns to compact while preserving oldest and recent messages."
+
+        head = convo[:head_end]
+        middle = convo[head_end:tail_start]
+        recent = convo[tail_start:]
+
+        # 4. Pass 1 — Full-context verbatim knowledge extraction (no summarization)
         extracted_knowledge = self.extract_verbatim_knowledge(messages, extract_fn=extract_fn)
 
-        # 3. Pass 2 — Summarize ONLY the remaining older narrative turns
+        # 5. Pass 2 — Summarize ONLY the middle narrative turns
         transcript_lines: list[str] = []
-        for m in older:
+        for prev in prior_summaries:
+            transcript_lines.append(f"EARLIER SUMMARY: {prev}")
+        for m in middle:
             role = m.get("role", "unknown")
             content = str(m.get("content") or "").strip()
-            # Never feed the verbatim knowledge block into the lossy summarizer
-            if role == "system" and content.startswith(EXTRACTED_KNOWLEDGE_HEADER):
-                continue
             if len(content) > 400:
                 content = content[:400] + "..."
             if m.get("tool_calls"):
@@ -211,7 +239,7 @@ class ContextManager:
         else:
             summary_text = self._fallback_summary(transcript_lines)
 
-        new_messages: list[dict[str, Any]] = [*system_msgs]
+        new_messages: list[dict[str, Any]] = [*system_msgs, *head]
         if extracted_knowledge:
             new_messages.append(
                 {
@@ -232,7 +260,8 @@ class ContextManager:
         after = self.estimate(new_messages)
         return (
             new_messages,
-            f"Compacted {len(older)} messages with verbatim knowledge extraction (~{before:,} -> ~{after:,} tokens).",
+            f"Compacted {len(middle)} middle messages (kept first {len(head)} + last {len(recent)}) "
+            f"with verbatim knowledge extraction (~{before:,} -> ~{after:,} tokens).",
         )
 
     @staticmethod

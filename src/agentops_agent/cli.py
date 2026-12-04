@@ -9,9 +9,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .agent import CodingAgent
 from .audit_web import create_audit_server
 from .config import AgentConfig
+from .core.base import get_profile, list_profiles
+from .core.runtime import CoreAgent
 from .events import (
     AgentError,
     AgentEvent,
@@ -27,6 +28,7 @@ from .events import (
 from .extensions import ExtensionManager
 from .guardrails import ApprovalRequest
 from .memory import MemoryStore
+from . import profiles as _builtin_profiles  # noqa: F401  (registers coding, research, core)
 from .tui import KiwiTUI
 
 
@@ -34,6 +36,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kiwi",
         description="Kiwi — Sandboxed coding agent with Alpine Docker, MCP, Skills, AGENTS.md, Browser/Computer Use, Gemini Search, and Audit Web UI.",
+    )
+    parser.add_argument(
+        "-p",
+        "--profile",
+        type=str,
+        default="coding",
+        help="Agent profile to run: coding, research, core, or 'module.path:PROFILE' (default: coding).",
     )
     parser.add_argument(
         "-w",
@@ -128,11 +137,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _handle_subcommand(argv: list[str]) -> bool:
-    """Handle `kiwi mcp ...`, `kiwi skill ...`, and `kiwi audit ...` subcommands."""
-    if not argv or argv[0] not in {"mcp", "skill", "audit"}:
+    """Handle `kiwi profiles`, `kiwi mcp ...`, `kiwi skill ...`, and `kiwi audit ...` subcommands."""
+    if not argv or argv[0] not in {"profiles", "mcp", "skill", "audit"}:
         return False
 
     cmd = argv[0]
+    if cmd == "profiles":
+        for p in list_profiles():
+            print(f"- {p.name:<10} ({p.display_name}): {p.description}")
+        return True
     rest = argv[1:]
     ws = Path.cwd().resolve()
     # Allow optional --workspace before or after subcommand args
@@ -270,7 +283,8 @@ def main(argv: list[str] | None = None) -> None:
         config_kwargs["command_timeout"] = args.timeout
 
     config = AgentConfig(**config_kwargs)  # type: ignore[arg-type]
-    agent = CodingAgent(config)
+    profile = get_profile(args.profile)
+    agent = CoreAgent(config, profile=profile)
 
     resumed = False
     if args.resume:

@@ -335,24 +335,27 @@ def test_two_pass_compaction_extracts_verbatim_knowledge_before_summarizing() ->
     assert "verbatim knowledge extraction" in note
     assert compacted[0]["content"] == "PRIMARY_SYSTEM_PROMPT"
 
-    knowledge_msg = compacted[1]["content"]
-    summary_msg = compacted[2]["content"]
-    assert knowledge_msg.startswith(EXTRACTED_KNOWLEDGE_HEADER)
+    # Oldest 10 conversation messages MUST be preserved intact
+    assert compacted[1:11] == msgs[1:11]
+
+    knowledge_msg = next(m["content"] for m in compacted if str(m.get("content", "")).startswith(EXTRACTED_KNOWLEDGE_HEADER))
+    summary_msg = next(m["content"] for m in compacted if str(m.get("content", "")).startswith(NARRATIVE_SUMMARY_HEADER))
     assert "Must use FastAPI + Postgres on port 5432" in knowledge_msg
     assert "write_file: src/api.py" in knowledge_msg
     assert "cmd: pytest -q" in knowledge_msg
     assert "AssertionError" in knowledge_msg or "Exit code: 1" in knowledge_msg
     assert "DB_PORT=5432" in knowledge_msg
-    assert summary_msg.startswith(NARRATIVE_SUMMARY_HEADER)
     assert "Explored repo" in summary_msg
 
-    # Second compaction carries forward extracted knowledge without sending it to summarizer
+    # Second compaction preserves the same oldest 10 messages and carries forward extracted knowledge
     for i in range(6):
         compacted.append({"role": "user", "content": f"round2 {i} " + ("z" * 120)})
         compacted.append({"role": "assistant", "content": f"round2 reply {i}"})
 
     compacted2, _ = cm.compact(compacted, summary_fn=fake_summary)
     assert compacted2[0]["content"] == "PRIMARY_SYSTEM_PROMPT"
-    assert "DB_PORT=5432" in compacted2[1]["content"]
-    assert "write_file: src/api.py" in compacted2[1]["content"]
+    assert compacted2[1:11] == msgs[1:11]
+    knowledge_msg2 = next(m["content"] for m in compacted2 if str(m.get("content", "")).startswith(EXTRACTED_KNOWLEDGE_HEADER))
+    assert "DB_PORT=5432" in knowledge_msg2
+    assert "write_file: src/api.py" in knowledge_msg2
     assert EXTRACTED_KNOWLEDGE_HEADER not in summarizer_inputs[-1]

@@ -626,11 +626,75 @@ function apply_prim(name, args,    curr, a1, a2, res, count, out_str, first) {
 }
 
 # ==============================================================================
-# Execution Driver
+# REPL & Execution Driver
 # ==============================================================================
+
+function count_balance(    i, b) {
+    b = 0
+    for (i = 1; i <= tok_count; i++) {
+        if (tokens[i] == "(") b++
+        else if (tokens[i] == ")") b--
+    }
+    return b
+}
+
+function run_repl(    line, buffer, b, expr, res, trimmed) {
+    printf "===============================================\n"
+    printf "   micro-lisp Interactive REPL (AWK edition)\n"
+    printf "   Type (exit) or quit to exit.\n"
+    printf "===============================================\n"
+    fflush()
+
+    while (1) {
+        printf "micro-lisp> "
+        fflush()
+        if ((getline line) <= 0) break
+
+        trimmed = line
+        sub(/^[ \t\r\n]+/, "", trimmed)
+        sub(/[ \t\r\n]+$/, "", trimmed)
+
+        if (trimmed == "") continue
+        if (trimmed == "exit" || trimmed == "quit" || trimmed == "(exit)" || trimmed == "(quit)") {
+            print "Bye!"
+            break
+        }
+
+        buffer = line
+        tokenize_str(buffer)
+        b = count_balance()
+
+        while (b > 0) {
+            printf "... "
+            fflush()
+            if ((getline line) <= 0) break
+            buffer = buffer "\n" line
+            tokenize_str(buffer)
+            b = count_balance()
+        }
+
+        tok_pos = 1
+        while (tok_pos <= tok_count) {
+            expr = parse_token()
+            if (expr != 0) {
+                res = eval_lisp(expr, GLOBAL_ENV)
+                if (res != 0 && res != NODE_NIL) {
+                    print "=> " to_string(res)
+                } else if (res == NODE_NIL) {
+                    print "=> ()"
+                }
+            }
+        }
+        fflush()
+    }
+}
 
 BEGIN {
     init_lisp()
+    if (REPL == 1) {
+        run_repl()
+        exit 0
+    }
     all_input = ""
 }
 
@@ -639,6 +703,7 @@ BEGIN {
 }
 
 END {
+    if (REPL == 1) exit 0
     if (length(all_input) > 0) {
         tokenize_str(all_input)
         while (tok_pos <= tok_count) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgentOps Course Agent — Evolution</title>
+  <title>Kiwi (AgentOps Course Agent) — Evolution</title>
   <style>
     :root {
       --bg: #ffffff;
@@ -25,7 +25,7 @@
     }
 
     .container {
-      max-width: 1140px;
+      max-width: 1180px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -61,7 +61,7 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
       gap: 16px;
     }
 
@@ -126,12 +126,12 @@
     .matrix {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.9rem;
+      font-size: 0.86rem;
     }
 
     .matrix th, .matrix td {
       text-align: left;
-      padding: 11px 12px;
+      padding: 10px 10px;
       border-bottom: 1px solid var(--rule);
       vertical-align: top;
     }
@@ -148,8 +148,8 @@
 
     .badge {
       display: inline-block;
-      padding: 3px 9px;
-      font-size: 0.82rem;
+      padding: 3px 8px;
+      font-size: 0.8rem;
       font-weight: 600;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
@@ -339,8 +339,8 @@
 <body>
   <div class="container">
     <header>
-      <h1>AgentOps Course Agent — Evolution</h1>
-      <span class="branch-pill">branch: main • HEAD 5c1e1c3</span>
+      <h1>Kiwi (AgentOps Course Agent) — Evolution</h1>
+      <span class="branch-pill">branch: main • HEAD 5bd6bd8</span>
     </header>
 
     <div class="kpi-grid" id="kpi-grid"></div>
@@ -350,11 +350,11 @@
       <div class="charts-row">
         <div class="chart-box">
           <div class="chart-title">Core Agent Lines of Code (src/agentops_agent)</div>
-          <svg id="chart-loc" viewBox="0 0 460 175" width="100%"></svg>
+          <svg id="chart-loc" viewBox="0 0 500 175" width="100%"></svg>
         </div>
         <div class="chart-box">
           <div class="chart-title">Automated Tests Across Rounds</div>
-          <svg id="chart-tests" viewBox="0 0 460 175" width="100%"></svg>
+          <svg id="chart-tests" viewBox="0 0 500 175" width="100%"></svg>
         </div>
       </div>
     </section>
@@ -365,9 +365,11 @@
         <thead>
           <tr>
             <th>Capability</th>
-            <th>Round 1 (8e11a37)</th>
-            <th>Round 2 (9794c7b)</th>
-            <th>Round 3 (5c1e1c3)</th>
+            <th>R1 (8e11a37)</th>
+            <th>R2 (9794c7b)</th>
+            <th>R3 (5c1e1c3)</th>
+            <th>R4 (651efb8)</th>
+            <th>R5 (5bd6bd8)</th>
           </tr>
         </thead>
         <tbody id="capability-body"></tbody>
@@ -525,34 +527,28 @@
           </marker>
         </defs>
 
-        <!-- TUI with Side Spinner + Slash Autocomplete + Replay -->
         <rect x="16" y="16" width="226" height="270" fill="#ffffff" stroke="#000000" stroke-width="2"/>
         <rect x="16" y="16" width="226" height="28" fill="#000000"/>
         <text x="129" y="35" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Resilient TUI + Side Rail</text>
-
         <rect x="26" y="54" width="126" height="102" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
         <text x="89" y="80" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Spaced Stream</text>
         <text x="89" y="98" fill="#000000" font-size="9" text-anchor="middle">Chat + Narration</text>
         <text x="89" y="114" fill="#000000" font-size="9" text-anchor="middle">Inline Tools</text>
         <text x="89" y="130" fill="#000000" font-size="9" text-anchor="middle">Session Replay</text>
-
         <rect x="158" y="54" width="74" height="102" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
         <text x="195" y="78" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">LIVE</text>
         <text x="195" y="94" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">STEPS</text>
         <text x="195" y="114" fill="#000000" font-size="9" text-anchor="middle">⠋ Step 3</text>
         <text x="195" y="130" fill="#000000" font-size="9" text-anchor="middle">✓ Step 2</text>
         <text x="195" y="146" fill="#000000" font-size="9" text-anchor="middle">✓ Step 1</text>
-
         <rect x="26" y="166" width="206" height="44" fill="#000000"/>
         <text x="129" y="185" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">ApprovalModal (HITL)</text>
         <text x="129" y="201" fill="#ffffff" font-size="9" text-anchor="middle">Approve (Y) / Deny (N)</text>
-
         <rect x="26" y="220" width="206" height="54" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
         <text x="129" y="240" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Slash Autocomplete</text>
         <text x="129" y="256" fill="#000000" font-size="9" text-anchor="middle">Dropdown • Tab • Suggester</text>
         <text x="129" y="269" fill="#000000" font-size="8" text-anchor="middle">/resume • /continue • --resume</text>
 
-        <!-- Resilient CodingAgent -->
         <rect x="282" y="16" width="224" height="172" fill="#ffffff" stroke="#000000" stroke-width="2"/>
         <rect x="282" y="16" width="224" height="28" fill="#000000"/>
         <text x="394" y="35" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Resilient CodingAgent</text>
@@ -564,14 +560,12 @@
         <text x="394" y="156" fill="#000000" font-size="9" text-anchor="middle">Doom-Loop Guard + Compaction</text>
         <text x="394" y="174" fill="#000000" font-size="9" text-anchor="middle">Per-Step Session Persistence</text>
 
-        <!-- Durable SQLite MemoryStore -->
         <rect x="282" y="204" width="224" height="82" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
         <text x="394" y="226" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Durable SQLite Store</text>
         <text x="394" y="244" fill="#000000" font-size="9" text-anchor="middle">Sessions (status + step_count)</text>
         <text x="394" y="260" fill="#000000" font-size="9" text-anchor="middle">Auto-Checkpoint Ring (30)</text>
         <text x="394" y="276" fill="#000000" font-size="9" text-anchor="middle">Cross-Session Memories</text>
 
-        <!-- ToolRegistry -->
         <rect x="548" y="16" width="178" height="270" fill="#ffffff" stroke="#000000" stroke-width="2"/>
         <rect x="548" y="16" width="178" height="28" fill="#000000"/>
         <text x="637" y="35" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">ToolRegistry (9)</text>
@@ -586,7 +580,6 @@
         <text x="637" y="234" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">WorkspaceSandbox</text>
         <text x="637" y="252" fill="#000000" font-size="9" text-anchor="middle">Path + Symlink Lock</text>
 
-        <!-- 3-Tier Guardrails -->
         <rect x="768" y="16" width="176" height="270" fill="#ffffff" stroke="#000000" stroke-width="2"/>
         <rect x="768" y="16" width="176" height="28" fill="#000000"/>
         <text x="856" y="35" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">3-Tier Guardrails</text>
@@ -600,13 +593,216 @@
         <text x="856" y="232" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">3. HARD BLOCK</text>
         <text x="856" y="250" fill="#ffffff" font-size="9" text-anchor="middle">rm -rf / • mkfs* • dd</text>
 
-        <!-- Connectors -->
         <line x1="242" y1="104" x2="280" y2="104" stroke="#000000" stroke-width="2" marker-end="url(#arrow3)" marker-start="url(#arrow3)"/>
         <line x1="394" y1="188" x2="394" y2="202" stroke="#000000" stroke-width="2" marker-end="url(#arrow3)" marker-start="url(#arrow3)"/>
         <line x1="506" y1="104" x2="546" y2="104" stroke="#000000" stroke-width="2" marker-end="url(#arrow3)" marker-start="url(#arrow3)"/>
         <line x1="726" y1="166" x2="766" y2="166" stroke="#000000" stroke-width="2" marker-end="url(#arrow3)"/>
-        <!-- HITL approval feedback arc -->
         <path d="M 856 192 L 856 298 L 129 298 L 129 212" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow3)"/>
+      </svg>
+    `;
+
+    const ARCH_ROUND_4 = `
+      <svg viewBox="0 0 980 350" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <defs>
+          <marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000"/>
+          </marker>
+        </defs>
+
+        <!-- Kiwi Unified TUI + Audit Web UI -->
+        <rect x="14" y="14" width="224" height="224" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="14" y="14" width="224" height="26" fill="#000000"/>
+        <text x="126" y="32" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Kiwi TUI (Single Window)</text>
+        <rect x="24" y="48" width="204" height="72" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="126" y="68" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Markdown Stream</text>
+        <text x="126" y="84" fill="#000000" font-size="9" text-anchor="middle">Chat • Subagents • Replay</text>
+        <text x="126" y="100" fill="#000000" font-size="9" text-anchor="middle">Per-Step Timing (⏱ Xs)</text>
+        <text x="126" y="114" fill="#000000" font-size="8" text-anchor="middle">Inline Live Steps Trail (⠋ ✓)</text>
+        <rect x="24" y="128" width="204" height="40" fill="#000000"/>
+        <text x="126" y="145" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">ApprovalModal (HITL)</text>
+        <text x="126" y="160" fill="#ffffff" font-size="8" text-anchor="middle">Commands • Prompts • Computer Use</text>
+        <rect x="24" y="176" width="204" height="52" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="126" y="195" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Slash Autocomplete (22 cmds)</text>
+        <text x="126" y="210" fill="#000000" font-size="8" text-anchor="middle">/plan • /execute • /subagent</text>
+        <text x="126" y="222" fill="#000000" font-size="8" text-anchor="middle">/mcp • /skill • /audit • /docker</text>
+
+        <!-- Audit Log Web UI -->
+        <rect x="14" y="252" width="224" height="80" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <rect x="14" y="252" width="224" height="24" fill="#000000"/>
+        <text x="126" y="268" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">Audit Web UI (kiwi audit)</text>
+        <text x="126" y="292" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">p50 / p90 / p95 / p99 Charts</text>
+        <text x="126" y="308" fill="#000000" font-size="9" text-anchor="middle">Category Donut • Over-Time</text>
+        <text x="126" y="324" fill="#000000" font-size="8" text-anchor="middle">Cross-Session Filter + JSON</text>
+
+        <!-- Kiwi Core Agent -->
+        <rect x="274" y="14" width="230" height="200" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="274" y="14" width="230" height="26" fill="#000000"/>
+        <text x="389" y="32" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Kiwi Core Harness</text>
+        <text x="389" y="58" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Dynamic Loop + Plan Mode</text>
+        <text x="389" y="76" fill="#000000" font-size="9" text-anchor="middle">Subagent Delegation (depth=1)</text>
+        <text x="389" y="94" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Two-Pass Compaction:</text>
+        <text x="389" y="110" fill="#000000" font-size="8" text-anchor="middle">1. Verbatim Knowledge Extract</text>
+        <text x="389" y="124" fill="#000000" font-size="8" text-anchor="middle">2. Summarize Remaining Narrative</text>
+        <text x="389" y="144" fill="#000000" font-size="9" text-anchor="middle">LLM Retry • Event Checkpoints</text>
+        <text x="389" y="162" fill="#000000" font-size="9" text-anchor="middle">StepFinished Timing Telemetry</text>
+        <rect x="288" y="174" width="202" height="30" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="389" y="193" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">AGENTS.md • Skills • MCP</text>
+
+        <!-- Durable SQLite Store -->
+        <rect x="274" y="230" width="230" height="102" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <text x="389" y="252" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">SQLite Store (.kiwi/)</text>
+        <text x="389" y="270" fill="#000000" font-size="9" text-anchor="middle">Sessions + Resume/Replay</text>
+        <text x="389" y="286" fill="#000000" font-size="9" text-anchor="middle">Checkpoints (Ring 30)</text>
+        <text x="389" y="302" fill="#000000" font-size="9" text-anchor="middle">Cross-Session Memories</text>
+        <text x="389" y="318" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">audit_log + Analytics API</text>
+
+        <!-- ToolRegistry (15) -->
+        <rect x="540" y="14" width="194" height="318" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="540" y="14" width="194" height="26" fill="#000000"/>
+        <text x="637" y="32" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">ToolRegistry (15)</text>
+        <text x="637" y="60" fill="#000000" font-size="9" text-anchor="middle">read / write / edit / list</text>
+        <text x="637" y="78" fill="#000000" font-size="9" text-anchor="middle">search / verify / run_cmd</text>
+        <text x="637" y="96" fill="#000000" font-size="9" text-anchor="middle">remember / recall</text>
+        <rect x="552" y="108" width="170" height="82" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="637" y="126" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">New Capabilities</text>
+        <text x="637" y="142" fill="#000000" font-size="9" text-anchor="middle">delegate_subagent</text>
+        <text x="637" y="156" fill="#000000" font-size="9" text-anchor="middle">load_skill • mcp_call</text>
+        <text x="637" y="170" fill="#000000" font-size="9" text-anchor="middle">web_search (Gemini)</text>
+        <text x="637" y="184" fill="#000000" font-size="9" text-anchor="middle">browser_use • computer_use</text>
+        <rect x="552" y="202" width="170" height="54" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="637" y="223" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">WorkspaceSandbox</text>
+        <text x="637" y="241" fill="#000000" font-size="8" text-anchor="middle">Path + Symlink + .kiwi Lock</text>
+        <rect x="552" y="266" width="170" height="54" fill="#000000"/>
+        <text x="637" y="287" fill="#ffffff" font-size="9" font-weight="700" text-anchor="middle">Alpine Docker Sandbox</text>
+        <text x="637" y="305" fill="#ffffff" font-size="8" text-anchor="middle">alpine:3.20 • --read-only</text>
+
+        <!-- Dual Guardrails + Safety Classifier -->
+        <rect x="770" y="14" width="194" height="318" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="770" y="14" width="194" height="26" fill="#000000"/>
+        <text x="867" y="32" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Guardrails + Classifier</text>
+        <rect x="784" y="52" width="166" height="66" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <text x="867" y="72" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">SafetyClassifier</text>
+        <text x="867" y="88" fill="#000000" font-size="8" text-anchor="middle">Heuristics + LLM Model</text>
+        <text x="867" y="104" fill="#000000" font-size="8" text-anchor="middle">Guards Prompts &amp; Cmds</text>
+        <rect x="784" y="130" width="166" height="52" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="867" y="152" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">1. ALLOW</text>
+        <text x="867" y="168" fill="#000000" font-size="8" text-anchor="middle">Safe cmds + curl</text>
+        <rect x="784" y="194" width="166" height="58" fill="#f5f5f5" stroke="#000000" stroke-width="2" stroke-dasharray="4 3"/>
+        <text x="867" y="217" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">2. ASK HUMAN</text>
+        <text x="867" y="235" fill="#000000" font-size="8" text-anchor="middle">Risky / Flagged / GUI</text>
+        <rect x="784" y="264" width="166" height="56" fill="#000000"/>
+        <text x="867" y="287" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">3. HARD BLOCK</text>
+        <text x="867" y="305" fill="#ffffff" font-size="8" text-anchor="middle">rm -rf / • mkfs* • Malware</text>
+
+        <!-- Connectors -->
+        <line x1="238" y1="110" x2="272" y2="110" stroke="#000000" stroke-width="2" marker-end="url(#arrow4)" marker-start="url(#arrow4)"/>
+        <line x1="238" y1="292" x2="272" y2="292" stroke="#000000" stroke-width="2" marker-end="url(#arrow4)" marker-start="url(#arrow4)"/>
+        <line x1="389" y1="214" x2="389" y2="228" stroke="#000000" stroke-width="2" marker-end="url(#arrow4)" marker-start="url(#arrow4)"/>
+        <line x1="504" y1="110" x2="538" y2="110" stroke="#000000" stroke-width="2" marker-end="url(#arrow4)" marker-start="url(#arrow4)"/>
+        <line x1="734" y1="156" x2="768" y2="156" stroke="#000000" stroke-width="2" marker-end="url(#arrow4)"/>
+        <!-- HITL approval feedback arc -->
+        <path d="M 867 252 L 867 342 L 126 342 L 126 170" fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow4)"/>
+      </svg>
+    `;
+
+    const ARCH_ROUND_5 = `
+      <svg viewBox="0 0 980 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+        <defs>
+          <marker id="arrow5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#000000"/>
+          </marker>
+        </defs>
+
+        <!-- Layer 1: Pluggable Agent Profiles (Top) -->
+        <rect x="14" y="12" width="952" height="84" fill="#f5f5f5" stroke="#000000" stroke-width="2"/>
+        <rect x="14" y="12" width="952" height="24" fill="#000000"/>
+        <text x="490" y="28" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Pluggable AgentProfile Layer (CLI --profile • TUI /profile • ProfileRegistry)</text>
+
+        <rect x="28" y="44" width="214" height="42" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="135" y="62" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">coding (Kiwi)</text>
+        <text x="135" y="77" fill="#000000" font-size="8" text-anchor="middle">Files • Shell • Verify • Docker</text>
+
+        <rect x="258" y="44" width="214" height="42" fill="#000000"/>
+        <text x="365" y="62" fill="#ffffff" font-size="10" font-weight="700" text-anchor="middle">research (Kiwi Research)</text>
+        <text x="365" y="77" fill="#ffffff" font-size="8" text-anchor="middle">Gemini Search • Browser • Reports</text>
+
+        <rect x="488" y="44" width="214" height="42" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="595" y="62" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">core (Kiwi Core)</text>
+        <text x="595" y="77" fill="#000000" font-size="8" text-anchor="middle">Domain-Agnostic Base Agent</text>
+
+        <rect x="718" y="44" width="234" height="42" fill="#ffffff" stroke="#000000" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text x="835" y="62" fill="#000000" font-size="10" font-weight="700" text-anchor="middle">Custom (module:ATTR)</text>
+        <text x="835" y="77" fill="#000000" font-size="8" text-anchor="middle">ToolSpec + Custom /slash cmds</text>
+
+        <!-- Layer 2: TUI / CLI / Audit Web UI -->
+        <rect x="14" y="118" width="216" height="226" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="14" y="118" width="216" height="26" fill="#000000"/>
+        <text x="122" y="135" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Kiwi TUI &amp; CLI</text>
+        <rect x="24" y="152" width="196" height="58" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="122" y="170" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Profile-Driven TUI</text>
+        <text x="122" y="185" fill="#000000" font-size="8" text-anchor="middle">Dynamic Banner • Markdown</text>
+        <text x="122" y="199" fill="#000000" font-size="8" text-anchor="middle">Inline Steps • /profile</text>
+        <rect x="24" y="218" width="196" height="44" fill="#000000"/>
+        <text x="122" y="236" fill="#ffffff" font-size="9" font-weight="700" text-anchor="middle">ApprovalModal (HITL)</text>
+        <text x="122" y="252" fill="#ffffff" font-size="8" text-anchor="middle">Commands • Prompts • GUI</text>
+        <rect x="24" y="270" width="196" height="64" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="122" y="289" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Audit Web UI</text>
+        <text x="122" y="305" fill="#000000" font-size="8" text-anchor="middle">p50/p95/p99 • Category Donut</text>
+        <text x="122" y="321" fill="#000000" font-size="8" text-anchor="middle">Over-Time • Session Filter</text>
+
+        <!-- Layer 3: Extracted CoreAgent Runtime -->
+        <rect x="262" y="118" width="246" height="226" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="262" y="118" width="246" height="26" fill="#000000"/>
+        <text x="385" y="135" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">CoreAgent (core/runtime.py)</text>
+        <text x="385" y="162" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Dynamic Loop • Plan Mode • Retry</text>
+        <text x="385" y="179" fill="#000000" font-size="9" text-anchor="middle">Subagents • Per-Step Timing</text>
+        <rect x="274" y="190" width="222" height="64" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="385" y="207" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Middle-Out Compaction</text>
+        <text x="385" y="222" fill="#000000" font-size="8" text-anchor="middle">Sys + Oldest 10 + Tail 10 Kept</text>
+        <text x="385" y="236" fill="#000000" font-size="8" text-anchor="middle">Pass 1: Verbatim Knowledge</text>
+        <text x="385" y="249" fill="#000000" font-size="8" text-anchor="middle">Pass 2: Summarize Middle Only</text>
+        <rect x="274" y="262" width="222" height="72" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="385" y="280" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">SQLite + Extensions</text>
+        <text x="385" y="296" fill="#000000" font-size="8" text-anchor="middle">Sessions • Memories • Ring(30)</text>
+        <text x="385" y="310" fill="#000000" font-size="8" text-anchor="middle">audit_log + Analytics API</text>
+        <text x="385" y="324" fill="#000000" font-size="8" text-anchor="middle">AGENTS.md • Skills • MCP</text>
+
+        <!-- Layer 4: BaseToolRegistry + Core/Domain Tools -->
+        <rect x="540" y="118" width="202" height="226" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="540" y="118" width="202" height="26" fill="#000000"/>
+        <text x="641" y="135" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">BaseToolRegistry</text>
+        <rect x="552" y="152" width="178" height="84" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="641" y="169" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Core Tools (8)</text>
+        <text x="641" y="185" fill="#000000" font-size="8" text-anchor="middle">web_search (Gemini)</text>
+        <text x="641" y="199" fill="#000000" font-size="8" text-anchor="middle">browser_use • computer_use</text>
+        <text x="641" y="213" fill="#000000" font-size="8" text-anchor="middle">remember • recall • subagent</text>
+        <text x="641" y="227" fill="#000000" font-size="8" text-anchor="middle">load_skill • mcp_call</text>
+        <rect x="552" y="246" width="178" height="86" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="641" y="264" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">Profile ToolSpecs</text>
+        <text x="641" y="280" fill="#000000" font-size="8" text-anchor="middle">coding: files/shell/verify</text>
+        <text x="641" y="294" fill="#000000" font-size="8" text-anchor="middle">research: notes/reports</text>
+        <text x="641" y="308" fill="#000000" font-size="8" text-anchor="middle">custom: any ToolSpec</text>
+        <text x="641" y="324" fill="#000000" font-size="8" font-weight="700" text-anchor="middle">Workspace + Alpine Docker</text>
+
+        <!-- Layer 5: Guardrails & Safety Classifier -->
+        <rect x="774" y="118" width="192" height="226" fill="#ffffff" stroke="#000000" stroke-width="2"/>
+        <rect x="774" y="118" width="192" height="26" fill="#000000"/>
+        <text x="870" y="135" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Safety &amp; Guardrails</text>
+        <rect x="786" y="152" width="168" height="52" fill="#f5f5f5" stroke="#000000" stroke-width="1.5"/>
+        <text x="870" y="171" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">SafetyClassifier</text>
+        <text x="870" y="187" fill="#000000" font-size="8" text-anchor="middle">Heuristics + LLM Model</text>
+        <rect x="786" y="212" width="168" height="36" fill="#ffffff" stroke="#000000" stroke-width="1.5"/>
+        <text x="870" y="234" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">1. ALLOW (incl. curl)</text>
+        <rect x="786" y="256" width="168" height="36" fill="#f5f5f5" stroke="#000000" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text x="870" y="278" fill="#000000" font-size="9" font-weight="700" text-anchor="middle">2. ASK HUMAN (HITL)</text>
+        <rect x="786" y="300" width="168" height="36" fill="#000000"/>
+        <text x="870" y="322" fill="#ffffff" font-size="9" font-weight="700" text-anchor="middle">3. HARD BLOCK</text>
+
+        <!-- Connectors -->
+        <line x1="385" y1="96" x2="385" y2="116" stroke="#000000" stroke-width="2" marker-end="url(#arrow5)"/>
+        <line x1="230" y1="210" x2="260" y2="210" stroke="#000000" stroke-width="2" marker-end="url(#arrow5)" marker-start="url(#arrow5)"/>
+        <line x1="508" y1="210" x2="538" y2="210" stroke="#000000" stroke-width="2" marker-end="url(#arrow5)" marker-start="url(#arrow5)"/>
+        <line x1="742" y1="210" x2="772" y2="210" stroke="#000000" stroke-width="2" marker-end="url(#arrow5)"/>
       </svg>
     `;
 
@@ -718,18 +914,95 @@
           { path: "src/agentops_agent/cli.py", add: 17, del: 1 },
           { path: "src/agentops_agent/config.py", add: 2, del: 0 }
         ]
+      },
+      {
+        round: 4,
+        hash: "651efb8",
+        date: "2026-12-04 22:07:27 +0400",
+        title: "Rename to Kiwi: Plan Mode, Markdown TUI, Subagents, Safety Classifier, MCP/Skills/AGENTS.md, Alpine Docker, Browser/Computer Use, Gemini Search, Audit Analytics UI, Two-Pass Compaction",
+        filesChanged: 31,
+        insertions: 5001,
+        deletions: 228,
+        coreLoc: 5921,
+        tests: 27,
+        architectureSvg: ARCH_ROUND_4,
+        highlights: [
+          "Renamed Harness to Kiwi",
+          "Plan Mode (/plan & /execute)",
+          "Rich Markdown TUI + Inline Live Steps",
+          "Subagents (delegate_subagent & /subagent)",
+          "Safety Classification Model",
+          "Per-Step Elapsed Timing",
+          "AGENTS.md + Skills + MCP Stdio",
+          "Alpine Linux Docker Sandbox",
+          "Browser Use & Computer Use",
+          "Gemini Internet Search (LiteLLM)",
+          "Audit Log Web UI (p50/p95/p99 + Donut + Over-Time)",
+          "Two-Pass Verbatim Knowledge Compaction"
+        ],
+        files: [
+          { path: "agent2/* (Lisp interpreter + tests + screenshot)", add: 1554, del: 98 },
+          { path: "src/agentops_agent/audit_web.py", add: 443, del: 0 },
+          { path: "src/agentops_agent/agent.py", add: 360, del: 7 },
+          { path: "src/agentops_agent/memory.py", add: 344, del: 24 },
+          { path: "src/agentops_agent/tools.py", add: 329, del: 13 },
+          { path: "src/agentops_agent/extensions.py", add: 328, del: 0 },
+          { path: "src/agentops_agent/tui.py", add: 295, del: 72 },
+          { path: "src/agentops_agent/browser_use.py", add: 234, del: 0 },
+          { path: "tests/test_kiwi_extensions.py & test_new_features.py", add: 319, del: 0 },
+          { path: "src/agentops_agent/cli.py", add: 150, del: 4 },
+          { path: "src/agentops_agent/classifier.py", add: 127, del: 0 },
+          { path: "src/agentops_agent/docker_sandbox.py", add: 84, del: 0 },
+          { path: "tests/test_memory_and_agent.py & test_tui.py", add: 120, del: 2 }
+        ]
+      },
+      {
+        round: 5,
+        hash: "5bd6bd8",
+        date: "2026-12-04 22:19:26 +0400",
+        title: "Extract reusable Kiwi Core, pluggable AgentProfile/ToolSpec interface (coding, research, core), TUI/CLI profile switching, middle-out compaction",
+        filesChanged: 15,
+        insertions: 2215,
+        deletions: 967,
+        coreLoc: 6738,
+        tests: 30,
+        architectureSvg: ARCH_ROUND_5,
+        highlights: [
+          "Extracted Kiwi Core (core/)",
+          "AgentProfile + ToolSpec + ProfileRegistry",
+          "Built-In Profiles: coding, research, core",
+          "Dynamic module:ATTR Profile Loading",
+          "CLI --profile & kiwi profiles",
+          "TUI /profile Live Switching",
+          "Middle-Out Compaction (Preserves Oldest 10 + Newest 10)",
+          "Merged research_agent into main"
+        ],
+        files: [
+          { path: "src/agentops_agent/core/runtime.py", add: 827, del: 0 },
+          { path: "src/agentops_agent/core/core_tools.py", add: 306, del: 0 },
+          { path: "src/agentops_agent/core/base.py", add: 199, del: 0 },
+          { path: "src/agentops_agent/profiles.py", add: 170, del: 0 },
+          { path: "tests/test_core_extensibility.py", add: 135, del: 0 },
+          { path: "src/agentops_agent/core/__init__.py", add: 66, del: 0 },
+          { path: "src/agentops_agent/memory.py", add: 62, del: 25 },
+          { path: "src/agentops_agent/tui.py", add: 39, del: 7 },
+          { path: "src/agentops_agent/cli.py", add: 18, del: 4 },
+          { path: "src/agentops_agent/agent.py (refactored to CoreAgent subclass)", add: 26, del: 824 },
+          { path: "evolution.html & agent2/*", add: 356, del: 101 }
+        ]
       }
     ];
 
     const CAPABILITY_MATRIX = [
-      ["Per-Turn Steps", "Fixed 25 steps", "Dynamic + loop guard + Ctrl+X", "Dynamic + retry + /continue"],
-      ["TUI Layout", "Split chat & trace panes", "Unified stream", "Spaced stream + Live Steps spinner rail"],
-      ["Command Input", "Plain input", "Slash commands", "Dropdown + Tab autocomplete + Suggester"],
-      ["Checkpointing", "Manual + before turn", "Every 20 steps", "Event-driven (turn/mutation/cancel/error) + ring(30)"],
-      ["Failure Recovery", "Return error", "Stop flag only", "LLM retry backoff + safe cancel + /continue"],
-      ["Session Resume", "/load (memory only)", "/load (memory only)", "--resume, /resume & /load with full replay"],
-      ["Command Guardrails", "2-tier (allow / block)", "3-tier + HITL modal + curl", "3-tier + HITL modal + curl"],
-      ["Test Suite", "13 passing", "15 passing", "18 passing"]
+      ["Architecture", "Monolithic agent.py", "Monolithic agent.py", "Monolithic agent.py", "Monolithic Kiwi", "Extracted CoreAgent + AgentProfile"],
+      ["Agent Profiles", "Coding only", "Coding only", "Coding only", "Coding only", "coding • research • core • custom"],
+      ["TUI & Rendering", "Split panes, plain text", "Unified stream", "Spaced + side rail", "Single window + Markdown", "Profile-driven TUI + /profile"],
+      ["Guardrails", "2-tier (allow / block)", "3-tier + HITL modal", "3-tier + HITL modal", "3-tier + LLM Classifier", "3-tier + LLM Classifier"],
+      ["Sandboxing", "Workspace lock", "Workspace lock", "Workspace lock", "Workspace + Alpine Docker", "Workspace + Alpine Docker"],
+      ["Extensibility", "9 built-in tools", "9 built-in tools", "9 built-in tools", "15 tools + MCP/Skills", "BaseToolRegistry + ToolSpec"],
+      ["Compaction", "Truncated fallback", "Truncated fallback", "Truncated fallback", "Two-Pass Verbatim", "Middle-Out (Oldest 10 + Tail 10)"],
+      ["Observability", "TUI usage bar", "TUI usage bar", "TUI usage bar", "Timing + Audit Web UI", "Timing + Audit Web UI (p95/p99)"],
+      ["Test Suite", "13 passing", "15 passing", "18 passing", "27 passing", "30 passing"]
     ];
 
     const latest = COMMITS[COMMITS.length - 1];
@@ -737,8 +1010,8 @@
       { name: "Rounds", value: COMMITS.length },
       { name: "Core Agent LOC", value: latest.coreLoc.toLocaleString() },
       { name: "Passing Tests", value: latest.tests },
-      { name: "Tools", value: 9 },
-      { name: "Slash Commands", value: 15 }
+      { name: "Profiles", value: "3 + Custom" },
+      { name: "Tools", value: "15 + ToolSpec" }
     ];
 
     document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
@@ -751,22 +1024,23 @@
     function renderBarChart(svgId, series) {
       const svg = document.getElementById(svgId);
       const maxVal = Math.max(...series.map(s => s.value), 1);
-      const barWidth = 86;
-      const gap = 46;
-      const startX = 52;
+      const barWidth = 62;
+      const gap = 30;
+      const startX = 32;
       const baseY = 138;
       const maxH = 96;
 
-      let html = `<line x1="24" y1="${baseY}" x2="436" y2="${baseY}" stroke="#000000" stroke-width="1.5"/>`;
+      let html = `<line x1="20" y1="${baseY}" x2="480" y2="${baseY}" stroke="#000000" stroke-width="1.5"/>`;
       series.forEach((item, idx) => {
         const h = Math.max(8, Math.round((item.value / maxVal) * maxH));
         const x = startX + idx * (barWidth + gap);
         const y = baseY - h;
-        const fill = idx === series.length - 1 ? "#000000" : (idx === 0 ? "#ffffff" : "#e5e5e5");
+        const fills = ["#ffffff", "#ededed", "#d9d9d9", "#b5b5b5", "#000000"];
+        const fill = fills[idx] || "#000000";
         html += `
           <rect x="${x}" y="${y}" width="${barWidth}" height="${h}" fill="${fill}" stroke="#000000" stroke-width="2" />
-          <text x="${x + barWidth / 2}" y="${y - 8}" fill="#000000" font-size="13" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.value.toLocaleString()}</text>
-          <text x="${x + barWidth / 2}" y="${baseY + 20}" fill="#000000" font-size="11" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.label}</text>
+          <text x="${x + barWidth / 2}" y="${y - 8}" fill="#000000" font-size="12" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.value.toLocaleString()}</text>
+          <text x="${x + barWidth / 2}" y="${baseY + 20}" fill="#000000" font-size="9.5" font-weight="700" text-anchor="middle" font-family="ui-monospace, monospace">${item.label}</text>
         `;
       });
       svg.innerHTML = html;
@@ -775,12 +1049,14 @@
     renderBarChart("chart-loc", COMMITS.map(c => ({ label: `R${c.round} • ${c.hash}`, value: c.coreLoc })));
     renderBarChart("chart-tests", COMMITS.map(c => ({ label: `R${c.round} • ${c.hash}`, value: c.tests })));
 
-    document.getElementById("capability-body").innerHTML = CAPABILITY_MATRIX.map(([cap, v1, v2, v3]) => `
+    document.getElementById("capability-body").innerHTML = CAPABILITY_MATRIX.map(([cap, v1, v2, v3, v4, v5]) => `
       <tr>
         <td><strong>${cap}</strong></td>
         <td><span class="badge badge-prev">${v1}</span></td>
         <td><span class="badge badge-prev">${v2}</span></td>
-        <td><span class="badge badge-now">${v3}</span></td>
+        <td><span class="badge badge-prev">${v3}</span></td>
+        <td><span class="badge badge-prev">${v4}</span></td>
+        <td><span class="badge badge-now">${v5}</span></td>
       </tr>
     `).join("");
 

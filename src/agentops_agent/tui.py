@@ -19,8 +19,9 @@ from textual.screen import ModalScreen
 from textual.suggester import Suggester
 from textual.widgets import Button, Footer, Input, RichLog, Static
 
-from .agent import CodingAgent
 from .audit_web import start_audit_server_background
+from .core.base import list_profiles
+from .core.runtime import CoreAgent
 from .events import (
     AgentError,
     AgentEvent,
@@ -49,6 +50,7 @@ SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇",
 # (command, usage, description, takes_arg)
 SLASH_COMMANDS: list[tuple[str, str, str, bool]] = [
     ("/help", "/help", "Show available commands", False),
+    ("/profile", "/profile [name|mod:attr]", "List or switch agent profile (coding, research, core)", False),
     ("/plan", "/plan [on|off|task]", "Toggle read-only Plan Mode or plan a task", False),
     ("/execute", "/execute", "Exit Plan Mode and execute the plan", False),
     ("/subagent", "/subagent [role |] prompt", "Call an isolated subagent by prompt", True),
@@ -80,7 +82,7 @@ HELP_TEXT = "Available slash commands:\n" + "\n".join(
 class SlashCommandSuggester(Suggester):
     """Inline ghost-text suggester for slash commands and dynamic IDs."""
 
-    def __init__(self, agent: CodingAgent) -> None:
+    def __init__(self, agent: CoreAgent) -> None:
         super().__init__(use_cache=False, case_sensitive=False)
         self.agent = agent
 
@@ -327,7 +329,7 @@ class AgentOpsTUI(App[None]):
         Binding("ctrl+l", "clear_view", "Clear Log"),
     ]
 
-    def __init__(self, agent: CodingAgent, *, resumed: bool = False) -> None:
+    def __init__(self, agent: CoreAgent, *, resumed: bool = False) -> None:
         super().__init__()
         self.agent = agent
         self._resumed_on_start = resumed
@@ -342,7 +344,7 @@ class AgentOpsTUI(App[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="banner-box"):
-            yield Static(ASCII_BANNER.strip("\n"), id="banner-art")
+            yield Static(self.agent.profile.banner.strip("\n"), id="banner-art")
             yield Static(self._format_meta_line(), id="banner-meta")
 
         with Vertical(id="chat-container"):
@@ -353,7 +355,7 @@ class AgentOpsTUI(App[None]):
         yield Static(self._format_stats_line(), id="stats-bar")
         yield Static("", id="slash-menu")
         yield Input(
-            placeholder="Chat with AgentOps Course Agent... (/ for commands, Tab to autocomplete, Ctrl+X stop)",
+            placeholder=self.agent.profile.placeholder,
             suggester=SlashCommandSuggester(self.agent),
             id="prompt-input",
         )
@@ -387,10 +389,10 @@ class AgentOpsTUI(App[None]):
 
     def _format_meta_line(self) -> str:
         steps_mode = "dynamic" if self.agent.config.max_steps <= 0 else str(self.agent.config.max_steps)
-        mode_tag = "PLAN (read-only)" if self.agent.plan_mode else "BUILD"
+        mode_tag = "PLAN (read-only)" if self.agent.plan_mode else self.agent.profile.name.upper()
         sandbox_tag = f"Docker:{self.agent.config.docker_image}" if self.agent.config.docker_sandbox else "Local"
         return (
-            f"Kiwi  •  Mode: {mode_tag}  •  Sandbox: {sandbox_tag}  •  "
+            f"{self.agent.profile.display_name}  •  Mode: {mode_tag}  •  Sandbox: {sandbox_tag}  •  "
             f"Model: {self.agent.config.model}  •  Steps: {steps_mode}  •  "
             f"Session: {self.agent.session_id} ({self.agent.session_status})"
         )
@@ -882,6 +884,36 @@ class AgentOpsTUI(App[None]):
         if cmd == "/help":
             chat.write(Panel(escape(HELP_TEXT), title="[bold #4ade80]COMMANDS[/]", border_style="#2ea043", padding=(1, 2)))
             chat.write("")
+            return
+
+        if cmd == "/profile":
+            if not arg:
+                lines = [
+                    f"- {p.name:<10} ({p.display_name}): {p.description}"
+                    + ("  [ACTIVE]" if p.name == self.agent.profile.name else "")
+                    for p in list_profiles()
+                ]
+                chat.write(Panel(escape("\n".join(lines)), title="[bold #4ade80]AGENT PROFILES[/]", border_style="#2ea043", padding=(1, 2)))
+                chat.write("")
+                return
+            try:
+                prof = self.agent.switch_profile(arg)
+                self.query_one("#banner-art", Static).update(prof.banner.strip("\n"))
+                self.query_one("#prompt-input", Input).placeholder = prof.placeholder
+                self._refresh_stats()
+                self._write_notice(
+                    f"Switched profile to '{prof.name}' ({prof.display_name}) — tools: {', '.join(self.agent.tools.list_tool_names())}."
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._write_notice(str(exc), "#f87171")
+            return
+
+        # Dispatch custom profile-defined slash commands
+        if cmd in self.agent.profile.slash_commands:
+            _usage, _desc, handler = self.agent.profile.slash_commands[cmd]
+            output = handler(self.agent, arg)
+            if output:
+                self._write_notice(output)
             return
 
         if cmd == "/plan":
