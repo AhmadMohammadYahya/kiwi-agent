@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "agentops-course-agent"
-version = "0.1.0"
-description = "Sandboxed Coding Agent with Textual TUI, guardrails, memory, checkpointing, and usage stats"
+name = "kiwi-agent"
+version = "0.2.0"
+description = "Kiwi — Sandboxed Coding Agent (Alpine Docker, MCP, Skills, AGENTS.md, Browser/Computer Use, Gemini Search, Audit Web UI)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -21,8 +21,12 @@ dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=0.24.0",
 ]
+browser = [
+    "playwright>=1.49.0",
+]
 
 [project.scripts]
+kiwi = "agentops_agent.cli:main"
 agentops-agent = "agentops_agent.cli:main"
 
 [tool.hatch.build.targets.wheel]

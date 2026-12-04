@@ -1,39 +1,46 @@
-"""CLI entrypoint for the AgentOps Course Agent."""
+"""CLI entrypoint for the Kiwi coding agent harness."""
 
 from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from .agent import CodingAgent
+from .audit_web import create_audit_server
 from .config import AgentConfig
 from .events import (
     AgentError,
     AgentEvent,
     AssistantMessage,
+    StepFinished,
     StepStarted,
+    SubagentFinished,
+    SubagentStarted,
     SystemNotice,
     ToolCallFinished,
     ToolCallStarted,
 )
+from .extensions import ExtensionManager
 from .guardrails import ApprovalRequest
-from .tui import AgentOpsTUI
+from .memory import MemoryStore
+from .tui import KiwiTUI
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="agentops-agent",
-        description="AgentOps Course Agent — Sandboxed coding agent with green Textual TUI.",
+        prog="kiwi",
+        description="Kiwi — Sandboxed coding agent with Alpine Docker, MCP, Skills, AGENTS.md, Browser/Computer Use, Gemini Search, and Audit Web UI.",
     )
     parser.add_argument(
         "-w",
         "--workspace",
         type=Path,
         default=Path.cwd(),
-        help="Workspace directory to sandbox the agent to (default: current directory).",
+        help="Workspace directory to sandbox Kiwi to (default: current directory).",
     )
     parser.add_argument(
         "-m",
@@ -63,12 +70,45 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--allow-network",
         action="store_true",
-        help="Allow network CLI commands (curl, wget, etc.) in command guardrails.",
+        help="Allow network CLI commands in command guardrails and Docker sandbox.",
     )
     parser.add_argument(
         "--no-auto-checkpoint",
         action="store_true",
-        help="Disable automatic checkpointing before each turn.",
+        help="Disable automatic recovery checkpointing.",
+    )
+    parser.add_argument(
+        "--plan",
+        action="store_true",
+        help="Start in read-only Plan Mode.",
+    )
+    parser.add_argument(
+        "--docker",
+        action="store_true",
+        help="Run shell commands inside an isolated Alpine Linux Docker container.",
+    )
+    parser.add_argument(
+        "--docker-image",
+        type=str,
+        default=None,
+        help="Docker image for full sandboxing (default: alpine:3.20).",
+    )
+    parser.add_argument(
+        "--search-model",
+        type=str,
+        default=None,
+        help="Gemini model used for internet search via LiteLLM (default: gemini/gemini-2.5-flash).",
+    )
+    parser.add_argument(
+        "--classifier-model",
+        type=str,
+        default=None,
+        help="LiteLLM model used for the safety classification guardrail.",
+    )
+    parser.add_argument(
+        "--no-classifier",
+        action="store_true",
+        help="Disable the safety classification model guardrail.",
     )
     parser.add_argument(
         "--resume",
@@ -87,6 +127,79 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _handle_subcommand(argv: list[str]) -> bool:
+    """Handle `kiwi mcp ...`, `kiwi skill ...`, and `kiwi audit ...` subcommands."""
+    if not argv or argv[0] not in {"mcp", "skill", "audit"}:
+        return False
+
+    cmd = argv[0]
+    rest = argv[1:]
+    ws = Path.cwd().resolve()
+    # Allow optional --workspace before or after subcommand args
+    if "--workspace" in rest:
+        idx = rest.index("--workspace")
+        if idx + 1 < len(rest):
+            ws = Path(rest[idx + 1]).expanduser().resolve()
+            rest = rest[:idx] + rest[idx + 2 :]
+
+    cfg = AgentConfig(workspace=ws)
+    state_dir = cfg.resolved_state_dir()
+    ext = ExtensionManager(ws, state_dir)
+
+    if cmd == "mcp":
+        if not rest or rest[0] == "list":
+            mcps = ext.list_mcps()
+            if not mcps:
+                print("No MCP servers installed.")
+            for m in mcps:
+                print(f"- {m.name}: {m.command} {' '.join(m.args)}")
+            return True
+        if rest[0] == "add" and len(rest) >= 3:
+            info = ext.install_mcp(rest[1], rest[2], rest[3:])
+            print(f"Installed MCP server '{info.name}' ({info.command} {' '.join(info.args)}).")
+            return True
+        if rest[0] == "remove" and len(rest) >= 2:
+            print("Removed." if ext.remove_mcp(rest[1]) else f"MCP '{rest[1]}' not found.")
+            return True
+        print("Usage: kiwi mcp [list | add <name> <command> [args...] | remove <name>]")
+        return True
+
+    if cmd == "skill":
+        if not rest or rest[0] == "list":
+            skills = ext.list_skills()
+            if not skills:
+                print("No skills installed.")
+            for s in skills:
+                print(f"- {s.name}: {s.description} ({s.path})")
+            return True
+        if rest[0] == "install" and len(rest) >= 3:
+            info = ext.install_skill(rest[1], " ".join(rest[2:]))
+            print(f"Installed skill '{info.name}' -> {info.path}")
+            return True
+        if rest[0] == "remove" and len(rest) >= 2:
+            print("Removed." if ext.remove_skill(rest[1]) else f"Skill '{rest[1]}' not found.")
+            return True
+        print("Usage: kiwi skill [list | install <name> <path-or-text> | remove <name>]")
+        return True
+
+    if cmd == "audit":
+        port = 8765
+        if "--port" in rest:
+            idx = rest.index("--port")
+            if idx + 1 < len(rest):
+                port = int(rest[idx + 1])
+        store = MemoryStore(state_dir)
+        server = create_audit_server(store, host="127.0.0.1", port=port)
+        print(f"Kiwi Audit Log Web UI running at http://127.0.0.1:{port} (Ctrl+C to stop)")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            server.shutdown()
+        return True
+
+    return False
+
+
 def _print_cli_event(event: AgentEvent) -> None:
     if isinstance(event, StepStarted):
         label = f"Step {event.step}/{event.max_steps}" if event.max_steps > 0 else f"Step {event.step}"
@@ -96,8 +209,14 @@ def _print_cli_event(event: AgentEvent) -> None:
     elif isinstance(event, ToolCallFinished):
         status = "OK" if event.ok else "ERR"
         print(f"  <- {event.tool_name} [{status} {event.duration_ms:.0f}ms]")
+    elif isinstance(event, StepFinished):
+        print(f"  [Step {event.step} elapsed: {event.duration_s:.2f}s | LLM {event.llm_duration_s:.2f}s]")
+    elif isinstance(event, SubagentStarted):
+        print(f"  >> Subagent [{event.role}]: {event.prompt[:100]}")
+    elif isinstance(event, SubagentFinished):
+        print(f"  << Subagent [{event.role}] ({event.duration_s:.2f}s)")
     elif isinstance(event, AssistantMessage):
-        prefix = "\n" if event.is_final else "AgentOps: "
+        prefix = "\n" if event.is_final else "Kiwi: "
         print(f"{prefix}{event.content}")
     elif isinstance(event, SystemNotice):
         print(f"[Notice] {event.message}")
@@ -117,15 +236,30 @@ def _cli_approval_prompt(req: ApprovalRequest) -> bool:
 
 def main(argv: list[str] | None = None) -> None:
     load_dotenv()
-    args = build_parser().parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if _handle_subcommand(raw_argv):
+        return
+
+    args = build_parser().parse_args(raw_argv)
 
     config_kwargs: dict[str, object] = {
         "workspace": args.workspace.expanduser().resolve(),
         "allow_network_commands": args.allow_network,
         "auto_checkpoint": not args.no_auto_checkpoint,
+        "plan_mode": args.plan,
+        "docker_sandbox": args.docker,
+        "enable_safety_classifier": not args.no_classifier,
     }
+    if args.docker_image:
+        config_kwargs["docker_image"] = args.docker_image
+    if args.search_model:
+        config_kwargs["search_model"] = args.search_model
+    if args.classifier_model:
+        config_kwargs["classifier_model"] = args.classifier_model
     if args.model:
         config_kwargs["model"] = args.model
+    elif os.getenv("KIWI_MODEL"):
+        config_kwargs["model"] = os.environ["KIWI_MODEL"]
     elif os.getenv("AGENTOPS_MODEL"):
         config_kwargs["model"] = os.environ["AGENTOPS_MODEL"]
     if args.max_steps is not None:
@@ -152,7 +286,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"\nUsage: {agent.usage.format_compact()}")
         return
 
-    app = AgentOpsTUI(agent, resumed=resumed)
+    app = KiwiTUI(agent, resumed=resumed)
     app.run()
 
 

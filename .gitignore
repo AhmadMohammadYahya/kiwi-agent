@@ -17,8 +17,9 @@ build/
 .mypy_cache/
 .ruff_cache/
 
-# AgentOps local runtime state & logs
+# AgentOps / Kiwi local runtime state & logs
 .agentops/
+.kiwi/
 *.log
 
 # OS files

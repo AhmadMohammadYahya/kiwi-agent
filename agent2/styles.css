@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Vanguard Trades - Monochrome Design System
-   Strictly Monochrome: #000000, #111111, #222222, #555555, #888888, #E5E5E5, #F5F5F5, #FFFFFF
+   Vanguard Trades - Minimal Technical Design System
+   Industrial Monochrome with High-Visibility Safety Orange Accent
    ========================================================================== */
 
 :root {
@@ -14,6 +14,14 @@
     --color-text-dim: #777777;
     --color-inverse-bg: #111111;
     --color-inverse-text: #FFFFFF;
+
+    /* Orange Accent Palette */
+    --color-accent: #FF5E14;
+    --color-accent-hover: #E04B00;
+    --color-accent-dark: #C43D00;
+    --color-accent-subtle: rgba(255, 94, 20, 0.08);
+    --color-accent-subtle-hover: rgba(255, 94, 20, 0.16);
+    --color-accent-border: rgba(255, 94, 20, 0.35);
 
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -50,6 +58,16 @@ body {
     color: var(--color-text-main);
     line-height: 1.6;
     letter-spacing: -0.01em;
+}
+
+::selection {
+    background-color: var(--color-accent);
+    color: #FFFFFF;
+}
+
+::-moz-selection {
+    background-color: var(--color-accent);
+    color: #FFFFFF;
 }
 
 img {
@@ -113,11 +131,22 @@ button, input, select, textarea {
 }
 
 .status-dot {
-    width: 6px;
-    height: 6px;
-    background-color: #FFFFFF;
+    width: 7px;
+    height: 7px;
+    background-color: var(--color-accent);
     border-radius: 50%;
     display: inline-block;
+    box-shadow: 0 0 0 2px rgba(255, 94, 20, 0.3);
+    animation: statusPulse 2.5s infinite ease-in-out;
+}
+
+@keyframes statusPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 2px rgba(255, 94, 20, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(255, 94, 20, 0.5);
+    }
 }
 
 .top-contacts {
@@ -127,8 +156,8 @@ button, input, select, textarea {
 }
 
 .top-contacts a:hover {
-    color: #FFFFFF;
-    text-decoration: underline;
+    color: var(--color-accent);
+    text-decoration: none;
 }
 
 .separator {
@@ -165,8 +194,8 @@ button, input, select, textarea {
     justify-content: center;
     width: 2rem;
     height: 2rem;
-    background-color: var(--color-inverse-bg);
-    color: var(--color-inverse-text);
+    background-color: var(--color-accent);
+    color: #FFFFFF;
     font-family: var(--font-mono);
     font-weight: 700;
     font-size: 0.95rem;
@@ -195,20 +224,21 @@ button, input, select, textarea {
 }
 
 .nav-links a:hover {
-    color: var(--color-text-dim);
+    color: var(--color-accent);
 }
 
 .nav-cta {
-    background-color: var(--color-inverse-bg);
-    color: var(--color-inverse-text) !important;
+    background-color: var(--color-accent);
+    color: #FFFFFF !important;
     padding: 0.55rem 1.15rem;
-    border: 1px solid var(--color-inverse-bg);
-    transition: background-color var(--transition), color var(--transition) !important;
+    border: 1px solid var(--color-accent);
+    transition: background-color var(--transition), border-color var(--transition), color var(--transition) !important;
 }
 
 .nav-cta:hover {
-    background-color: transparent;
-    color: var(--color-text-main) !important;
+    background-color: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+    color: #FFFFFF !important;
 }
 
 .menu-toggle {
@@ -221,6 +251,10 @@ button, input, select, textarea {
     border: none;
     cursor: pointer;
     padding: 0;
+}
+
+.menu-toggle:hover .menu-line {
+    background-color: var(--color-accent);
 }
 
 .menu-line {
@@ -246,14 +280,14 @@ button, input, select, textarea {
 }
 
 .btn-primary {
-    background-color: var(--color-inverse-bg);
-    color: var(--color-inverse-text);
-    border-color: var(--color-inverse-bg);
+    background-color: var(--color-accent);
+    color: #FFFFFF;
+    border-color: var(--color-accent);
 }
 
 .btn-primary:hover {
-    background-color: #333333;
-    border-color: #333333;
+    background-color: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
 }
 
 .btn-secondary {
@@ -283,11 +317,12 @@ button, input, select, textarea {
     font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 0.15em;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
+    background-color: var(--color-accent-subtle);
+    border: 1px solid var(--color-accent-border);
+    padding: 0.3rem 0.75rem;
     margin-bottom: 1.25rem;
     display: inline-block;
-    border-bottom: 1px solid var(--color-border);
-    padding-bottom: 0.25rem;
 }
 
 .hero-title {
@@ -359,7 +394,10 @@ button, input, select, textarea {
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
+    background-color: var(--color-accent-subtle);
+    border: 1px solid var(--color-accent-border);
+    padding: 0.25rem 0.65rem;
     margin-bottom: 0.75rem;
 }
 
@@ -412,7 +450,8 @@ button, input, select, textarea {
 .trade-code {
     font-family: var(--font-mono);
     font-size: 1.1rem;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
+    font-weight: 700;
 }
 
 .trade-title {
@@ -442,14 +481,16 @@ button, input, select, textarea {
 }
 
 .service-card:hover {
-    border-color: var(--color-border-dark);
+    border-color: var(--color-accent);
     transform: translateY(-4px);
+    box-shadow: 0 10px 24px rgba(255, 94, 20, 0.08);
 }
 
 .service-index {
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
+    font-weight: 600;
     margin-bottom: 1.5rem;
 }
 
@@ -485,7 +526,8 @@ button, input, select, textarea {
     content: "—";
     position: absolute;
     left: 0;
-    color: var(--color-text-main);
+    color: var(--color-accent);
+    font-weight: 700;
 }
 
 /* Standards Section */
@@ -497,6 +539,14 @@ button, input, select, textarea {
     border: 1px solid var(--color-border);
     padding: 2.25rem 2rem;
     position: relative;
+    background-color: var(--color-surface);
+    transition: border-color var(--transition), transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.standard-box:hover {
+    border-color: var(--color-accent);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(255, 94, 20, 0.06);
 }
 
 .standard-box::before {
@@ -506,14 +556,14 @@ button, input, select, textarea {
     left: 0;
     width: 32px;
     height: 3px;
-    background-color: var(--color-inverse-bg);
+    background-color: var(--color-accent);
 }
 
 .box-num {
     font-family: var(--font-mono);
     font-size: 1.5rem;
     font-weight: 700;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
     display: block;
     margin-bottom: 1.25rem;
 }
@@ -570,7 +620,7 @@ button, input, select, textarea {
 
 .dispatch-note {
     background-color: var(--color-surface);
-    border-left: 3px solid var(--color-border-dark);
+    border-left: 3px solid var(--color-accent);
     padding: 1rem 1.25rem;
     font-size: 0.85rem;
     color: var(--color-text-muted);
@@ -603,9 +653,12 @@ button, input, select, textarea {
 .district-code {
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    background-color: #222222;
+    background-color: rgba(255, 94, 20, 0.15);
+    color: var(--color-accent);
+    border: 1px solid rgba(255, 94, 20, 0.35);
     padding: 0.2rem 0.5rem;
     letter-spacing: 0.05em;
+    font-weight: 600;
 }
 
 .quote-callout {
@@ -648,18 +701,21 @@ button, input, select, textarea {
     font-size: 0.7rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--color-text-dim);
+    color: var(--color-accent);
     margin-bottom: 0.35rem;
+    font-weight: 600;
 }
 
 .contact-val {
     font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -0.01em;
+    transition: color var(--transition);
 }
 
 .contact-val:hover {
-    text-decoration: underline;
+    color: var(--color-accent);
+    text-decoration: none;
 }
 
 .contact-val-text {
@@ -672,6 +728,17 @@ button, input, select, textarea {
     background-color: var(--color-surface);
     border: 1px solid var(--color-border-dark);
     padding: 2.5rem 2rem;
+    position: relative;
+}
+
+.form-wrapper::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background-color: var(--color-accent);
 }
 
 .form-title {
@@ -727,14 +794,15 @@ button, input, select, textarea {
     font-size: 0.9rem;
     border-radius: 0;
     color: var(--color-text-main);
-    transition: border-color var(--transition);
+    transition: border-color var(--transition), box-shadow var(--transition);
 }
 
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
     outline: none;
-    border-color: var(--color-border-dark);
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px rgba(255, 94, 20, 0.15);
 }
 
 .form-group input::placeholder,
@@ -745,7 +813,7 @@ button, input, select, textarea {
 .field-error {
     font-size: 0.75rem;
     font-family: var(--font-mono);
-    color: #111111;
+    color: var(--color-accent);
     font-weight: 600;
     margin-top: 0.25rem;
     min-height: 1rem;
@@ -761,16 +829,16 @@ button, input, select, textarea {
 
 .form-feedback.success {
     display: block;
-    background-color: var(--color-inverse-bg);
-    color: var(--color-inverse-text);
-    border: 1px solid var(--color-inverse-bg);
+    background-color: rgba(255, 94, 20, 0.08);
+    color: var(--color-text-main);
+    border: 1px solid var(--color-accent);
 }
 
 .form-feedback.error {
     display: block;
-    background-color: #F0F0F0;
-    color: #111111;
-    border: 1px solid #111111;
+    background-color: #FFF0ED;
+    color: var(--color-accent);
+    border: 1px solid var(--color-accent);
 }
 
 /* Footer */
@@ -795,8 +863,8 @@ button, input, select, textarea {
 }
 
 .footer-brand .logo-mark {
-    background-color: #FFFFFF;
-    color: #111111;
+    background-color: var(--color-accent);
+    color: #FFFFFF;
 }
 
 .footer-tagline {
@@ -823,10 +891,11 @@ button, input, select, textarea {
 .footer-links-group ul a {
     font-size: 0.85rem;
     color: #888888;
+    transition: color var(--transition);
 }
 
 .footer-links-group ul a:hover {
-    color: #FFFFFF;
+    color: var(--color-accent);
 }
 
 .license-copy {

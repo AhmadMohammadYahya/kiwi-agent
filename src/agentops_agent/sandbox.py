@@ -17,6 +17,7 @@ DEFAULT_IGNORED_DIRS = frozenset(
         "__pycache__",
         "node_modules",
         ".agentops",
+        ".kiwi",
         ".pytest_cache",
         ".mypy_cache",
         ".ruff_cache",
@@ -34,7 +35,7 @@ class WorkspaceSandbox:
         self,
         workspace: str | Path,
         *,
-        protected_dirs: frozenset[str] = frozenset({".agentops"}),
+        protected_dirs: frozenset[str] = frozenset({".agentops", ".kiwi"}),
         ignored_dirs: frozenset[str] = DEFAULT_IGNORED_DIRS,
     ) -> None:
         self.root: Path = Path(workspace).expanduser().resolve()

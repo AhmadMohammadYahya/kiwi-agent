@@ -31,8 +31,17 @@ def estimate_tokens(messages: list[dict[str, Any]]) -> int:
     return max(1, total_chars // 4)
 
 
+EXTRACTED_KNOWLEDGE_HEADER = "[Extracted Verbatim Knowledge — Do Not Summarize]"
+NARRATIVE_SUMMARY_HEADER = "[Compacted Narrative Summary of Earlier Turns]"
+
+
 class ContextManager:
-    """Manages in-session message history and context window compaction."""
+    """Two-pass context manager:
+    1. Preserve the system prompt verbatim.
+    2. Scan the full context to extract all relevant technical knowledge WITHOUT summarization
+       (carrying forward any previously extracted knowledge across compaction rounds).
+    3. Summarize only the remaining older narrative turns.
+    """
 
     def __init__(self, max_context_tokens: int = 32_000, keep_recent: int = 10) -> None:
         self.max_context_tokens = max_context_tokens
@@ -44,15 +53,122 @@ class ContextManager:
     def needs_compaction(self, messages: list[dict[str, Any]]) -> bool:
         return self.estimate(messages) > int(self.max_context_tokens * 0.8)
 
+    def extract_verbatim_knowledge(
+        self,
+        messages: list[dict[str, Any]],
+        extract_fn: Callable[[str], str] | None = None,
+    ) -> str:
+        """Pass 1: Scan full context and extract exact, lossless knowledge without summarization."""
+        prior_blocks: list[str] = []
+        user_requirements: list[str] = []
+        files_modified: list[str] = []
+        files_inspected: list[str] = []
+        commands_and_checks: list[str] = []
+        errors_and_blockers: list[str] = []
+        saved_memories: list[str] = []
+        raw_context_lines: list[str] = []
+
+        for msg in messages:
+            role = msg.get("role", "")
+            content = str(msg.get("content") or "").strip()
+
+            # Carry forward previously extracted verbatim knowledge untouched
+            if role == "system" and content.startswith(EXTRACTED_KNOWLEDGE_HEADER):
+                prior_body = content[len(EXTRACTED_KNOWLEDGE_HEADER) :].strip()
+                if prior_body:
+                    prior_blocks.append(prior_body)
+                continue
+
+            if role == "system":
+                continue
+
+            if role == "user" and content:
+                user_requirements.append(content)
+                raw_context_lines.append(f"USER: {content}")
+                continue
+
+            if role == "assistant":
+                for tc in msg.get("tool_calls") or []:
+                    fn = tc.get("function", {})
+                    name = str(fn.get("name", ""))
+                    raw_args = fn.get("arguments", "{}")
+                    try:
+                        args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                    except (json.JSONDecodeError, TypeError):
+                        args = {}
+
+                    if name in {"write_file", "edit_file"} and args.get("path"):
+                        files_modified.append(f"{name}: {args['path']}")
+                    elif name in {"read_file", "search_code"} and args.get("path"):
+                        files_inspected.append(f"{name}: {args['path']}")
+                    elif name == "run_command" and args.get("command"):
+                        commands_and_checks.append(f"cmd: {args['command']}")
+                    elif name == "verify_code":
+                        target = args.get("command") or args.get("path") or "workspace"
+                        commands_and_checks.append(f"verify: {target}")
+                    elif name == "remember" and args.get("key"):
+                        saved_memories.append(f"{args['key']}: {args.get('content', '')}")
+                if content:
+                    raw_context_lines.append(f"ASSISTANT: {content[:600]}")
+                continue
+
+            if role == "tool" and content:
+                tname = str(msg.get("name", "tool"))
+                first_line = content.splitlines()[0].strip()[:240]
+                if content.startswith("[ERROR]") or "Exit code:" in first_line and not first_line.endswith("Exit code: 0"):
+                    errors_and_blockers.append(f"{tname}: {first_line}")
+                elif "FAIL" in content or "Traceback" in content or "AssertionError" in content:
+                    errors_and_blockers.append(f"{tname}: {first_line}")
+                raw_context_lines.append(f"TOOL({tname}): {first_line}")
+
+        sections: list[str] = []
+        if prior_blocks:
+            sections.append("## Prior Extracted Knowledge\n" + "\n\n".join(dict.fromkeys(prior_blocks)))
+        if user_requirements:
+            uniq_reqs = list(dict.fromkeys(user_requirements))
+            sections.append("## Exact User Requirements\n" + "\n".join(f"- {r}" for r in uniq_reqs))
+        if files_modified:
+            uniq_mod = list(dict.fromkeys(files_modified))
+            sections.append("## Files Created / Modified\n" + "\n".join(f"- {f}" for f in uniq_mod))
+        if files_inspected:
+            uniq_insp = list(dict.fromkeys(files_inspected))
+            sections.append("## Files Inspected\n" + "\n".join(f"- {f}" for f in uniq_insp))
+        if commands_and_checks:
+            uniq_cmds = list(dict.fromkeys(commands_and_checks))
+            sections.append("## Commands & Verification\n" + "\n".join(f"- {c}" for c in uniq_cmds))
+        if errors_and_blockers:
+            uniq_errs = list(dict.fromkeys(errors_and_blockers))
+            sections.append("## Observed Errors / Failures\n" + "\n".join(f"- {e}" for e in uniq_errs))
+        if saved_memories:
+            uniq_mem = list(dict.fromkeys(saved_memories))
+            sections.append("## Recorded Decisions & Facts\n" + "\n".join(f"- {m}" for m in uniq_mem))
+
+        # Optional LLM lossless fact extractor (verbatim bullets, no summarization)
+        if extract_fn is not None and raw_context_lines:
+            try:
+                llm_facts = extract_fn("\n".join(raw_context_lines)).strip()
+                if llm_facts:
+                    sections.append("## Additional Extracted Facts (Verbatim)\n" + llm_facts)
+            except Exception:  # noqa: BLE001
+                pass
+
+        return "\n\n".join(sections).strip()
+
     def compact(
         self,
         messages: list[dict[str, Any]],
         summary_fn: Callable[[str], str] | None = None,
+        extract_fn: Callable[[str], str] | None = None,
     ) -> tuple[list[dict[str, Any]], str]:
-        """Compact older messages into a summary while preserving system prompt & recent turns."""
+        """Two-pass compaction:
+        1. Keep system prompt verbatim.
+        2. Extract all relevant knowledge from the full context without summarization.
+        3. Summarize only the remaining older narrative turns while keeping recent turns intact.
+        """
         if len(messages) <= self.keep_recent + 1:
             return messages, "Context is already compact."
 
+        # 1. Preserve primary system prompt verbatim
         system_msgs = [m for m in messages[:1] if m.get("role") == "system"]
         body = messages[len(system_msgs) :]
 
@@ -67,41 +183,63 @@ class ContextManager:
         older = body[:split_idx]
         recent = body[split_idx:]
 
+        # 2. Pass 1 — Full-context verbatim knowledge extraction (no summarization)
+        extracted_knowledge = self.extract_verbatim_knowledge(messages, extract_fn=extract_fn)
+
+        # 3. Pass 2 — Summarize ONLY the remaining older narrative turns
         transcript_lines: list[str] = []
         for m in older:
-            role = m.get("role", "unknown").upper()
+            role = m.get("role", "unknown")
             content = str(m.get("content") or "").strip()
+            # Never feed the verbatim knowledge block into the lossy summarizer
+            if role == "system" and content.startswith(EXTRACTED_KNOWLEDGE_HEADER):
+                continue
             if len(content) > 400:
                 content = content[:400] + "..."
             if m.get("tool_calls"):
                 names = [tc.get("function", {}).get("name", "?") for tc in m["tool_calls"]]
-                transcript_lines.append(f"{role} called tools: {', '.join(names)}")
+                transcript_lines.append(f"{role.upper()} called tools: {', '.join(names)}")
             elif content:
-                transcript_lines.append(f"{role}: {content}")
+                transcript_lines.append(f"{role.upper()}: {content}")
 
         raw_transcript = "\n".join(transcript_lines)
-        if summary_fn is not None:
+        if summary_fn is not None and raw_transcript:
             try:
-                summary_text = summary_fn(raw_transcript)
+                summary_text = summary_fn(raw_transcript).strip()
             except Exception:  # noqa: BLE001
                 summary_text = self._fallback_summary(transcript_lines)
         else:
             summary_text = self._fallback_summary(transcript_lines)
 
-        compacted_msg = {
-            "role": "system",
-            "content": f"[Compacted Earlier Conversation Summary]\n{summary_text}",
-        }
-        new_messages = [*system_msgs, compacted_msg, *recent]
+        new_messages: list[dict[str, Any]] = [*system_msgs]
+        if extracted_knowledge:
+            new_messages.append(
+                {
+                    "role": "system",
+                    "content": f"{EXTRACTED_KNOWLEDGE_HEADER}\n{extracted_knowledge}",
+                }
+            )
+        if summary_text:
+            new_messages.append(
+                {
+                    "role": "system",
+                    "content": f"{NARRATIVE_SUMMARY_HEADER}\n{summary_text}",
+                }
+            )
+        new_messages.extend(recent)
+
         before = self.estimate(messages)
         after = self.estimate(new_messages)
-        return new_messages, f"Compacted {len(older)} messages (~{before:,} -> ~{after:,} tokens)."
+        return (
+            new_messages,
+            f"Compacted {len(older)} messages with verbatim knowledge extraction (~{before:,} -> ~{after:,} tokens).",
+        )
 
     @staticmethod
     def _fallback_summary(lines: list[str]) -> str:
-        if len(lines) <= 20:
+        if len(lines) <= 16:
             return "\n".join(lines)
-        return "\n".join(lines[:10] + [f"... ({len(lines) - 20} earlier entries omitted) ..."] + lines[-10:])
+        return "\n".join(lines[:8] + [f"... ({len(lines) - 16} earlier entries omitted) ..."] + lines[-8:])
 
 
 class MemoryStore:
@@ -152,6 +290,19 @@ class MemoryStore:
                     messages_json TEXT NOT NULL,
                     files_snapshot_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    workspace TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    details_json TEXT DEFAULT '{}',
+                    duration_ms REAL DEFAULT 0.0
                 );
                 """
             )
@@ -461,3 +612,190 @@ class MemoryStore:
             "files_removed": removed,
         }
         return messages, meta
+
+    # ------------------------------------------------------------------
+    # Cross-session Audit Log
+    # ------------------------------------------------------------------
+
+    def log_audit_event(
+        self,
+        *,
+        session_id: str,
+        workspace: str,
+        event_type: str,
+        actor: str,
+        status: str,
+        summary: str,
+        details: dict[str, Any] | None = None,
+        duration_ms: float = 0.0,
+    ) -> int:
+        now = _utc_now()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO audit_log (timestamp, session_id, workspace, event_type, actor, status, summary, details_json, duration_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now,
+                    session_id,
+                    workspace,
+                    event_type,
+                    actor,
+                    status,
+                    summary[:500],
+                    json.dumps(details or {}, default=str)[:8000],
+                    round(float(duration_ms), 2),
+                ),
+            )
+            return int(cur.lastrowid or 0)
+
+    def query_audit_logs(
+        self,
+        *,
+        session_id: str = "",
+        event_type: str = "",
+        status: str = "",
+        query: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if session_id.strip():
+            clauses.append("session_id = ?")
+            params.append(session_id.strip())
+        if event_type.strip():
+            clauses.append("event_type = ?")
+            params.append(event_type.strip())
+        if status.strip():
+            clauses.append("status = ?")
+            params.append(status.strip())
+        if query.strip():
+            clauses.append("(summary LIKE ? OR details_json LIKE ? OR actor LIKE ?)")
+            like = f"%{query.strip()}%"
+            params.extend([like, like, like])
+
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM audit_log {where} ORDER BY id DESC LIMIT ?"
+        params.append(limit)
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        results: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["details"] = json.loads(d.pop("details_json") or "{}")
+            except json.JSONDecodeError:
+                d["details"] = {}
+            results.append(d)
+        return results
+
+    def audit_summary(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
+            sessions = conn.execute("SELECT COUNT(DISTINCT session_id) FROM audit_log").fetchone()[0]
+            blocked = conn.execute(
+                "SELECT COUNT(*) FROM audit_log WHERE status IN ('blocked', 'denied', 'error')"
+            ).fetchone()[0]
+            by_session = conn.execute(
+                """
+                SELECT session_id, COUNT(*) AS events, MAX(timestamp) AS last_seen
+                FROM audit_log
+                GROUP BY session_id
+                ORDER BY MAX(id) DESC
+                LIMIT 30
+                """
+            ).fetchall()
+        return {
+            "total_events": int(total),
+            "sessions_count": int(sessions),
+            "flagged_events": int(blocked),
+            "sessions": [dict(r) for r in by_session],
+        }
+
+    @staticmethod
+    def _percentile(sorted_vals: list[float], pct: float) -> float:
+        if not sorted_vals:
+            return 0.0
+        if len(sorted_vals) == 1:
+            return round(sorted_vals[0], 2)
+        k = (len(sorted_vals) - 1) * (pct / 100.0)
+        f = int(k)
+        c = min(f + 1, len(sorted_vals) - 1)
+        val = sorted_vals[f] + (sorted_vals[c] - sorted_vals[f]) * (k - f)
+        return round(val, 2)
+
+    def audit_analytics(self, session_id: str = "") -> dict[str, Any]:
+        """Compute latency percentiles (p50/p90/p95/p99), categorization, and over-time series."""
+        where = "WHERE session_id = ?" if session_id.strip() else ""
+        params = (session_id.strip(),) if session_id.strip() else ()
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT id, timestamp, event_type, status, duration_ms, details_json FROM audit_log {where} ORDER BY id ASC",
+                params,
+            ).fetchall()
+
+        durations: list[float] = []
+        latency_series: list[dict[str, Any]] = []
+        by_type: dict[str, int] = {}
+        by_status: dict[str, int] = {}
+        buckets: dict[str, dict[str, int]] = {}
+
+        for row in rows:
+            etype = str(row["event_type"])
+            status = str(row["status"])
+            dur = float(row["duration_ms"] or 0.0)
+            ts = str(row["timestamp"])
+            minute_bucket = ts[:16]  # YYYY-MM-DD HH:MM
+
+            by_type[etype] = by_type.get(etype, 0) + 1
+            by_status[status] = by_status.get(status, 0) + 1
+
+            b = buckets.setdefault(
+                minute_bucket,
+                {"total": 0, "prompts": 0, "tools": 0, "other": 0, "flagged": 0},
+            )
+            b["total"] += 1
+            if etype == "prompt":
+                b["prompts"] += 1
+            elif etype in {"tool_call", "web_search", "browser", "mcp", "subagent"}:
+                b["tools"] += 1
+            else:
+                b["other"] += 1
+            if status in {"blocked", "denied", "error"}:
+                b["flagged"] += 1
+
+            if dur > 0:
+                durations.append(dur)
+                latency_series.append(
+                    {
+                        "id": int(row["id"]),
+                        "timestamp": ts[11:19] if len(ts) >= 19 else ts,
+                        "event_type": etype,
+                        "duration_ms": round(dur, 2),
+                    }
+                )
+
+        sorted_d = sorted(durations)
+        percentiles = {
+            "count": len(sorted_d),
+            "avg_ms": round(sum(sorted_d) / len(sorted_d), 2) if sorted_d else 0.0,
+            "p50_ms": self._percentile(sorted_d, 50),
+            "p90_ms": self._percentile(sorted_d, 90),
+            "p95_ms": self._percentile(sorted_d, 95),
+            "p99_ms": self._percentile(sorted_d, 99),
+            "max_ms": round(sorted_d[-1], 2) if sorted_d else 0.0,
+        }
+
+        over_time = [
+            {"bucket": k, **v} for k, v in sorted(buckets.items())[-30:]
+        ]
+
+        return {
+            "percentiles": percentiles,
+            "by_type": [{"type": k, "count": v} for k, v in sorted(by_type.items(), key=lambda x: -x[1])],
+            "by_status": [{"status": k, "count": v} for k, v in sorted(by_status.items(), key=lambda x: -x[1])],
+            "over_time": over_time,
+            "latency_series": latency_series[-60:],
+        }

@@ -19,6 +19,30 @@ class StepStarted(AgentEvent):
 
 
 @dataclass
+class StepFinished(AgentEvent):
+    step: int
+    duration_s: float
+    llm_duration_s: float
+    tool_duration_s: float
+    tool_count: int
+
+
+@dataclass
+class SubagentStarted(AgentEvent):
+    role: str
+    prompt: str
+    read_only: bool = True
+
+
+@dataclass
+class SubagentFinished(AgentEvent):
+    role: str
+    ok: bool
+    summary: str
+    duration_s: float
+
+
+@dataclass
 class ToolCallStarted(AgentEvent):
     step: int
     tool_name: str

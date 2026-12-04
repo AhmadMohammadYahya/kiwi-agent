@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import fnmatch
 import json
+import os
 import py_compile
 import re
 import subprocess
@@ -14,6 +15,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+import litellm
+
+from .browser_use import BrowserComputerController
+from .docker_sandbox import DockerSandbox
+from .extensions import ExtensionManager
 from .guardrails import ApprovalRequest, CommandGuardrails
 from .sandbox import SandboxViolationError, WorkspaceSandbox
 
@@ -51,6 +58,19 @@ def _truncate(text: str, limit: int) -> str:
     )
 
 
+READ_ONLY_TOOLS = frozenset(
+    {
+        "read_file",
+        "list_files",
+        "search_code",
+        "recall_memory",
+        "delegate_subagent",
+        "load_skill",
+        "web_search",
+    }
+)
+
+
 class ToolRegistry:
     """Executes coding agent tools within a sandboxed workspace."""
 
@@ -60,7 +80,12 @@ class ToolRegistry:
         guardrails: CommandGuardrails,
         *,
         memory_store: Any | None = None,
+        extensions: ExtensionManager | None = None,
+        docker_sandbox: DockerSandbox | None = None,
+        search_model: str = "gemini/gemini-2.5-flash",
+        search_completion_fn: Callable[..., Any] | None = None,
         approval_callback: Callable[[ApprovalRequest], bool] | None = None,
+        subagent_runner: Callable[[str, str, bool, int], ToolResult] | None = None,
         command_timeout: int = 30,
         max_file_read_bytes: int = 100_000,
         max_command_output_chars: int = 12_000,
@@ -68,7 +93,13 @@ class ToolRegistry:
         self.sandbox = sandbox
         self.guardrails = guardrails
         self.memory_store = memory_store
+        self.extensions = extensions
+        self.docker_sandbox = docker_sandbox
+        self.search_model = search_model
+        self._search_completion_fn = search_completion_fn or litellm.completion
+        self.browser_controller = BrowserComputerController(sandbox)
         self.approval_callback = approval_callback
+        self.subagent_runner = subagent_runner
         self.command_timeout = command_timeout
         self.max_file_read_bytes = max_file_read_bytes
         self.max_command_output_chars = max_command_output_chars
@@ -83,11 +114,17 @@ class ToolRegistry:
             "verify_code": self.verify_code,
             "remember": self.remember,
             "recall_memory": self.recall_memory,
+            "delegate_subagent": self.delegate_subagent,
+            "load_skill": self.load_skill,
+            "mcp_call": self.mcp_call,
+            "web_search": self.web_search,
+            "browser_use": self.browser_use,
+            "computer_use": self.computer_use,
         }
 
-    def get_openai_schemas(self) -> list[dict[str, Any]]:
+    def get_openai_schemas(self, *, read_only: bool = False) -> list[dict[str, Any]]:
         """Return LiteLLM / OpenAI-compatible function tool schemas."""
-        return [
+        schemas = [
             {
                 "type": "function",
                 "function": {
@@ -234,11 +271,126 @@ class ToolRegistry:
                     },
                 },
             },
+            {
+                "type": "function",
+                "function": {
+                    "name": "delegate_subagent",
+                    "description": "Spawn a focused subagent with its own isolated context to handle a delegated prompt (e.g., code review, research, test writing, refactoring).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "role": {"type": "string", "description": "Short role title for the subagent (e.g. 'Code Reviewer', 'Researcher', 'Test Writer')."},
+                            "prompt": {"type": "string", "description": "Clear task prompt for the subagent and what it should return."},
+                            "read_only": {"type": "boolean", "description": "Restrict subagent to read-only inspection tools (default true)."},
+                            "max_steps": {"type": "integer", "description": "Maximum steps for the subagent (default 10)."},
+                        },
+                        "required": ["role", "prompt"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "load_skill",
+                    "description": "Load the full instructions of an installed Skill (SKILL.md).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "description": "Name of the installed skill."},
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "mcp_call",
+                    "description": "Interact with an installed MCP stdio server: list its tools or call a specific tool.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "server": {"type": "string", "description": "Installed MCP server name."},
+                            "action": {"type": "string", "description": "'list_tools' or 'call_tool'."},
+                            "tool_name": {"type": "string", "description": "Tool name (required for 'call_tool')."},
+                            "arguments": {"type": "object", "description": "JSON arguments object for the MCP tool."},
+                        },
+                        "required": ["server", "action"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "web_search",
+                    "description": "Search the internet using the Gemini Models API (Google Search grounding) through LiteLLM.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "description": "Internet search query."},
+                        },
+                        "required": ["query"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "browser_use",
+                    "description": "Control a headless browser (open URL, extract text, click selector, type text, take screenshot).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "action": {"type": "string", "description": "open | extract | click | type | screenshot"},
+                            "url": {"type": "string", "description": "Target http(s) URL."},
+                            "selector": {"type": "string", "description": "CSS selector for extract/click/type."},
+                            "text": {"type": "string", "description": "Text to type."},
+                            "path": {"type": "string", "description": "Workspace relative PNG path for screenshot."},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "computer_use",
+                    "description": "Capture desktop screenshots or perform human-approved computer-use actions (click, type, key).",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "action": {"type": "string", "description": "screenshot | click | type | key"},
+                            "x": {"type": "integer", "description": "Screen X coordinate for click."},
+                            "y": {"type": "integer", "description": "Screen Y coordinate for click."},
+                            "text": {"type": "string", "description": "Text or key to send."},
+                            "path": {"type": "string", "description": "Workspace relative PNG path for screenshot."},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            },
         ]
+        if read_only:
+            return [s for s in schemas if s["function"]["name"] in READ_ONLY_TOOLS]
+        return schemas
 
-    def execute(self, name: str, arguments: dict[str, Any]) -> ToolResult:
+    def execute(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        *,
+        read_only: bool = False,
+    ) -> ToolResult:
         """Dispatch a tool call by name with timing and error handling."""
         start = time.perf_counter()
+        if read_only and name not in READ_ONLY_TOOLS:
+            return ToolResult(
+                ok=False,
+                output=(
+                    f"Tool '{name}' is disabled in Plan / Read-Only Mode. "
+                    "Use /plan off or /execute to allow file edits and command execution."
+                ),
+            )
         handler = self._handlers.get(name)
         if handler is None:
             return ToolResult(ok=False, output=f"Unknown tool: '{name}'")
@@ -511,21 +663,32 @@ class ToolRegistry:
             approved_by_human = True
 
         effective_timeout = min(timeout or self.command_timeout, 120)
+        used_docker = False
         try:
-            proc = subprocess.run(
-                command,
-                shell=True,
-                cwd=str(self.sandbox.root),
-                env=self.guardrails.build_safe_env(),
-                capture_output=True,
-                text=True,
-                timeout=effective_timeout,
-            )
+            if self.docker_sandbox is not None:
+                used_docker = True
+                proc = self.docker_sandbox.run(command, timeout=effective_timeout)
+            else:
+                proc = subprocess.run(
+                    command,
+                    shell=True,
+                    cwd=str(self.sandbox.root),
+                    env=self.guardrails.build_safe_env(),
+                    capture_output=True,
+                    text=True,
+                    timeout=effective_timeout,
+                )
         except subprocess.TimeoutExpired:
             return ToolResult(
                 ok=False,
                 output=f"Command timed out after {effective_timeout}s: {command}",
-                metadata={"timeout": effective_timeout},
+                metadata={"timeout": effective_timeout, "docker": used_docker},
+            )
+        except FileNotFoundError as exc:
+            return ToolResult(
+                ok=False,
+                output=f"Command runner unavailable ({exc}). Is Docker installed?",
+                metadata={"docker": used_docker},
             )
 
         combined = ""
@@ -609,3 +772,156 @@ class ToolRegistry:
             return ToolResult(ok=True, output="No matching memories found.")
         lines = [f"- [{m['key']}] ({m['tags'] or 'general'}): {m['content']}" for m in items]
         return ToolResult(ok=True, output="\n".join(lines), metadata={"count": len(items)})
+
+    def delegate_subagent(
+        self,
+        role: str,
+        prompt: str,
+        read_only: bool = True,
+        max_steps: int = 10,
+    ) -> ToolResult:
+        if self.subagent_runner is None:
+            return ToolResult(ok=False, output="Subagent delegation is not available in this context.")
+        return self.subagent_runner(role, prompt, read_only, max_steps)
+
+    def load_skill(self, name: str) -> ToolResult:
+        if self.extensions is None:
+            return ToolResult(ok=False, output="Skills manager is not configured.")
+        try:
+            content = self.extensions.load_skill(name)
+            return ToolResult(ok=True, output=content, metadata={"skill": name})
+        except KeyError as exc:
+            return ToolResult(ok=False, output=str(exc))
+
+    def mcp_call(
+        self,
+        server: str,
+        action: str = "list_tools",
+        tool_name: str | None = None,
+        arguments: dict[str, Any] | None = None,
+    ) -> ToolResult:
+        if self.extensions is None:
+            return ToolResult(ok=False, output="MCP manager is not configured.")
+        act = action.strip().lower()
+        try:
+            if act == "list_tools":
+                tools = self.extensions.list_mcp_tools(server)
+                return ToolResult(
+                    ok=True,
+                    output=json.dumps(tools, indent=2),
+                    metadata={"server": server, "action": "list_tools", "count": len(tools)},
+                )
+            if act == "call_tool":
+                if not tool_name:
+                    return ToolResult(ok=False, output="tool_name is required for mcp_call(action='call_tool').")
+                res = self.extensions.call_mcp_tool(server, tool_name, arguments or {})
+                return ToolResult(
+                    ok=True,
+                    output=_truncate(json.dumps(res, indent=2), self.max_command_output_chars),
+                    metadata={"server": server, "tool": tool_name},
+                )
+            return ToolResult(ok=False, output=f"Unknown mcp_call action '{action}'. Use 'list_tools' or 'call_tool'.")
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult(ok=False, output=f"MCP call failed: {exc}")
+
+    def web_search(self, query: str) -> ToolResult:
+        """Search the internet via Gemini Google Search grounding through LiteLLM."""
+        if not query.strip():
+            return ToolResult(ok=False, output="Search query must not be empty.")
+        try:
+            resp = self._search_completion_fn(
+                model=self.search_model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Search the web and provide a concise, factual, up-to-date answer with sources for:\n{query}"
+                        ),
+                    }
+                ],
+                tools=[{"googleSearch": {}}],
+            )
+            msg = resp.choices[0].message
+            answer = (getattr(msg, "content", None) or "").strip()
+
+            # Extract Gemini grounding citations if present
+            sources: list[str] = []
+            for container in (resp, msg, getattr(msg, "provider_specific_fields", None)):
+                if container is None:
+                    continue
+                gm = getattr(container, "vertex_ai_grounding_metadata", None) or getattr(
+                    container, "grounding_metadata", None
+                )
+                if isinstance(container, dict):
+                    gm = container.get("vertex_ai_grounding_metadata") or container.get("grounding_metadata")
+                if isinstance(gm, list):
+                    for entry in gm:
+                        chunks = entry.get("groundingChunks", []) if isinstance(entry, dict) else []
+                        for ch in chunks:
+                            web = ch.get("web", {}) if isinstance(ch, dict) else {}
+                            uri = web.get("uri")
+                            title = web.get("title") or uri
+                            if uri:
+                                sources.append(f"- [{title}]({uri})")
+                elif isinstance(gm, dict):
+                    for ch in gm.get("groundingChunks", []):
+                        web = ch.get("web", {}) if isinstance(ch, dict) else {}
+                        uri = web.get("uri")
+                        title = web.get("title") or uri
+                        if uri:
+                            sources.append(f"- [{title}]({uri})")
+
+            output = answer or "(no search summary returned)"
+            if sources:
+                unique_sources = list(dict.fromkeys(sources))[:10]
+                output += "\n\nSources:\n" + "\n".join(unique_sources)
+            return ToolResult(
+                ok=True,
+                output=_truncate(output, self.max_command_output_chars),
+                metadata={"model": self.search_model, "query": query, "sources": len(sources)},
+            )
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult(
+                ok=False,
+                output=f"Gemini web search failed ({self.search_model}): {exc}",
+                metadata={"model": self.search_model},
+            )
+
+    def browser_use(
+        self,
+        action: str,
+        url: str | None = None,
+        selector: str | None = None,
+        text: str | None = None,
+        path: str | None = None,
+    ) -> ToolResult:
+        ok, output = self.browser_controller.browser_action(
+            action, url=url, selector=selector, text=text, path=path
+        )
+        return ToolResult(ok=ok, output=_truncate(output, self.max_command_output_chars), metadata={"action": action})
+
+    def computer_use(
+        self,
+        action: str,
+        x: int | None = None,
+        y: int | None = None,
+        text: str | None = None,
+        path: str | None = None,
+    ) -> ToolResult:
+        act = action.strip().lower()
+        if act in {"click", "type", "key"}:
+            if self.approval_callback is None:
+                return ToolResult(
+                    ok=False,
+                    output=f"Computer-use action '{act}' requires human approval (no approver configured).",
+                )
+            req = ApprovalRequest(
+                command=f"computer_use(action={act}, x={x}, y={y}, text={text!r})",
+                reason=f"Desktop computer-use action '{act}' requires explicit human approval.",
+                risk_level="high",
+            )
+            if not self.approval_callback(req):
+                return ToolResult(ok=False, output=f"Computer-use action '{act}' denied by user.")
+
+        ok, output = self.browser_controller.computer_action(act, x=x, y=y, text=text, path=path)
+        return ToolResult(ok=ok, output=output, metadata={"action": act})

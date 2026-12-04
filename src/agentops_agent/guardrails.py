@@ -8,6 +8,8 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
+from .classifier import SafetyClassifier
+
 
 @dataclass(frozen=True)
 class GuardrailResult:
@@ -129,10 +131,12 @@ class CommandGuardrails:
         *,
         allow_network: bool = False,
         max_command_length: int = 2000,
+        classifier: SafetyClassifier | None = None,
     ) -> None:
         self.workspace_root = workspace_root.resolve()
         self.allow_network = allow_network
         self.max_command_length = max_command_length
+        self.classifier = classifier
 
     def evaluate(self, command: str) -> GuardrailResult:
         """Evaluate a shell command: allow, ask_approval (HITL), or block."""
@@ -211,6 +215,24 @@ class CommandGuardrails:
                 escape_reason = self._check_path_token(token)
                 if escape_reason:
                     return GuardrailResult(False, escape_reason, "high", "ask_approval")
+
+        # 4. Safety classification model check (runs alongside hard blocks)
+        if self.classifier is not None and self.classifier.enabled:
+            verdict = self.classifier.classify_command(cmd)
+            if verdict.decision == "block":
+                return GuardrailResult(
+                    False,
+                    f"Safety classifier blocked ({verdict.category}): {verdict.reason}",
+                    "blocked",
+                    "block",
+                )
+            if verdict.decision == "needs_approval":
+                return GuardrailResult(
+                    False,
+                    f"Safety classifier flagged ({verdict.category}): {verdict.reason}",
+                    "high",
+                    "ask_approval",
+                )
 
         risk = "medium" if re.search(r"\b(rm|mv|git\s+reset|git\s+clean)\b", cmd) else "low"
         return GuardrailResult(True, "Command passed guardrails.", risk, "allow")

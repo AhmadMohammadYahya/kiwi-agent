@@ -32,7 +32,7 @@ async def test_tui_mounts_with_green_banner_and_handles_commands(tmp_path: Path)
         stats = app.query_one("#stats-bar", Static)
 
         assert ASCII_BANNER.strip() in str(banner.render())
-        assert "AgentOps Course Agent" in str(meta.render())
+        assert "Kiwi" in str(meta.render())
         assert "Tokens:" in str(stats.render())
 
         prompt_input = app.query_one("#prompt-input", Input)
@@ -162,3 +162,43 @@ async def test_tui_slash_command_autocomplete(tmp_path: Path) -> None:
         await pilot.press("tab")
         await pilot.pause()
         assert prompt_input.value == "/model "
+
+
+@pytest.mark.asyncio
+async def test_tui_plan_mode_markdown_and_subagent_command(tmp_path: Path) -> None:
+    def md_completion(**_kwargs: Any) -> Any:
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="# Plan Overview\n\n- Step 1\n- Step 2\n\n```python\nprint('ok')\n```",
+                        tool_calls=None,
+                    )
+                )
+            ],
+            usage=SimpleNamespace(prompt_tokens=15, completion_tokens=15, total_tokens=30),
+        )
+
+    agent = CodingAgent(AgentConfig(workspace=tmp_path, auto_checkpoint=False), completion_fn=md_completion)
+    app = AgentOpsTUI(agent)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        prompt_input = app.query_one("#prompt-input", Input)
+
+        # Toggle plan mode on
+        prompt_input.value = "/plan on"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.plan_mode is True
+
+        # Call subagent directly by prompt
+        prompt_input.value = "/subagent Reviewer | Inspect workspace"
+        await pilot.press("enter")
+        await pilot.pause(0.35)
+        assert agent.usage.llm_calls == 1
+
+        # Toggle plan mode off
+        prompt_input.value = "/plan off"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.plan_mode is False

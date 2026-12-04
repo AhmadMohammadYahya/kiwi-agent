@@ -276,3 +276,83 @@ def test_mutation_checkpoint_and_cancellation_recovery(tmp_path: Path) -> None:
     final = agent.resume_turn()
     assert "All done" in final
     assert agent.session_status == "completed"
+
+
+def test_two_pass_compaction_extracts_verbatim_knowledge_before_summarizing() -> None:
+    from agentops_agent.memory import EXTRACTED_KNOWLEDGE_HEADER, NARRATIVE_SUMMARY_HEADER
+
+    cm = ContextManager(max_context_tokens=200, keep_recent=4)
+    msgs: list[dict[str, Any]] = [
+        {"role": "system", "content": "PRIMARY_SYSTEM_PROMPT"},
+        {"role": "user", "content": "Must use FastAPI + Postgres on port 5432"},
+        {
+            "role": "assistant",
+            "content": "Creating API module now.",
+            "tool_calls": [
+                {
+                    "id": "c1",
+                    "type": "function",
+                    "function": {
+                        "name": "write_file",
+                        "arguments": json.dumps({"path": "src/api.py", "content": "app = None"}),
+                    },
+                }
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c1", "name": "write_file", "content": "Created 'src/api.py'"},
+        {
+            "role": "assistant",
+            "content": "Running tests.",
+            "tool_calls": [
+                {
+                    "id": "c2",
+                    "type": "function",
+                    "function": {"name": "run_command", "arguments": json.dumps({"command": "pytest -q"})},
+                }
+            ],
+        },
+        {
+            "role": "tool",
+            "tool_call_id": "c2",
+            "name": "run_command",
+            "content": "[ERROR] Exit code: 1\nAssertionError: status 500",
+        },
+    ]
+    for i in range(6):
+        msgs.append({"role": "user", "content": f"follow up {i} " + ("x" * 120)})
+        msgs.append({"role": "assistant", "content": f"reply {i} " + ("y" * 120)})
+
+    summarizer_inputs: list[str] = []
+
+    def fake_extract(_raw: str) -> str:
+        return "- DB_PORT=5432\n- Endpoint: POST /v1/items"
+
+    def fake_summary(raw: str) -> str:
+        summarizer_inputs.append(raw)
+        return "- Explored repo and ran initial test cycle."
+
+    compacted, note = cm.compact(msgs, extract_fn=fake_extract, summary_fn=fake_summary)
+    assert "verbatim knowledge extraction" in note
+    assert compacted[0]["content"] == "PRIMARY_SYSTEM_PROMPT"
+
+    knowledge_msg = compacted[1]["content"]
+    summary_msg = compacted[2]["content"]
+    assert knowledge_msg.startswith(EXTRACTED_KNOWLEDGE_HEADER)
+    assert "Must use FastAPI + Postgres on port 5432" in knowledge_msg
+    assert "write_file: src/api.py" in knowledge_msg
+    assert "cmd: pytest -q" in knowledge_msg
+    assert "AssertionError" in knowledge_msg or "Exit code: 1" in knowledge_msg
+    assert "DB_PORT=5432" in knowledge_msg
+    assert summary_msg.startswith(NARRATIVE_SUMMARY_HEADER)
+    assert "Explored repo" in summary_msg
+
+    # Second compaction carries forward extracted knowledge without sending it to summarizer
+    for i in range(6):
+        compacted.append({"role": "user", "content": f"round2 {i} " + ("z" * 120)})
+        compacted.append({"role": "assistant", "content": f"round2 reply {i}"})
+
+    compacted2, _ = cm.compact(compacted, summary_fn=fake_summary)
+    assert compacted2[0]["content"] == "PRIMARY_SYSTEM_PROMPT"
+    assert "DB_PORT=5432" in compacted2[1]["content"]
+    assert "write_file: src/api.py" in compacted2[1]["content"]
+    assert EXTRACTED_KNOWLEDGE_HEADER not in summarizer_inputs[-1]
