@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sudoku Master — Play Free Online Sudoku</title>
+  <meta name="description" content="A clean, responsive, feature-rich Sudoku game with pencil notes, hints, undo/redo, audio synthesis, and stats.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧩</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Confetti Canvas for Victory -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <div class="app-container">
+    <!-- Header -->
+    <header>
+      <div class="brand">
+        <h1>Sudoku</h1>
+        <span class="brand-badge">Pro</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-stats" class="btn-icon" title="View Statistics" aria-label="Statistics">📊</button>
+        <button id="btn-audio-toggle" class="btn-icon" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-theme-toggle" class="btn-icon" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">🌙</button>
+      </div>
+    </header>
+
+    <!-- Top Status Bar (Difficulty, Mistakes, Timer) -->
+    <div class="top-bar">
+      <div class="difficulty-wrapper">
+        <select id="difficulty-select" class="difficulty-select" aria-label="Select Difficulty">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+          <option value="expert">Expert</option>
+        </select>
+      </div>
+
+      <div class="game-meta">
+        <div class="meta-item">
+          <span>Mistakes:</span>
+          <strong id="mistakes-display">0/3</strong>
+        </div>
+        <div class="meta-item timer-box">
+          <button id="btn-pause" class="btn-pause-inline" title="Pause game" aria-label="Pause game">
+            <span class="icon">⏸</span>
+          </button>
+          <strong id="timer-display">00:00</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- Board Area -->
+    <div class="board-wrapper">
+      <div id="sudoku-board" class="sudoku-board" role="grid" aria-label="Sudoku Grid"></div>
+      
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="pause-overlay hidden" role="dialog" aria-label="Game Paused">
+        <div class="pause-icon">▶</div>
+        <p>Game Paused</p>
+        <small style="opacity: 0.8;">Tap anywhere to resume</small>
+      </div>
+    </div>
+
+    <!-- Controls / Action Bar -->
+    <div class="action-bar">
+      <button id="btn-undo" class="action-btn" title="Undo (Ctrl+Z)" disabled>
+        <span class="btn-icon-glyph">↶</span>
+        <span>Undo</span>
+      </button>
+
+      <button id="btn-redo" class="action-btn" title="Redo (Ctrl+Y)" disabled>
+        <span class="btn-icon-glyph">↷</span>
+        <span>Redo</span>
+      </button>
+
+      <button id="btn-erase" class="action-btn" title="Erase (Delete / Backspace)">
+        <span class="btn-icon-glyph">⌫</span>
+        <span>Erase</span>
+      </button>
+
+      <button id="btn-notes" class="action-btn" title="Pencil Notes (N)">
+        <span class="btn-icon-glyph">✎</span>
+        <span>Notes</span>
+        <span id="notes-badge" class="badge-pill">OFF</span>
+      </button>
+
+      <button id="btn-hint" class="action-btn" title="Get Hint (H)">
+        <span class="btn-icon-glyph">💡</span>
+        <span>Hint</span>
+        <span id="hints-count" class="badge-pill badge-count">0</span>
+      </button>
+    </div>
+
+    <!-- Number Pad (1-9) -->
+    <div class="numpad-container">
+      <button class="num-btn" data-num="1" aria-label="Number 1">1<span class="num-count"></span></button>
+      <button class="num-btn" data-num="2" aria-label="Number 2">2<span class="num-count"></span></button>
+      <button class="num-btn" data-num="3" aria-label="Number 3">3<span class="num-count"></span></button>
+      <button class="num-btn" data-num="4" aria-label="Number 4">4<span class="num-count"></span></button>
+      <button class="num-btn" data-num="5" aria-label="Number 5">5<span class="num-count"></span></button>
+      <button class="num-btn" data-num="6" aria-label="Number 6">6<span class="num-count"></span></button>
+      <button class="num-btn" data-num="7" aria-label="Number 7">7<span class="num-count"></span></button>
+      <button class="num-btn" data-num="8" aria-label="Number 8">8<span class="num-count"></span></button>
+      <button class="num-btn" data-num="9" aria-label="Number 9">9<span class="num-count"></span></button>
+    </div>
+
+    <!-- Bottom Actions -->
+    <div class="bottom-bar">
+      <button id="btn-restart" class="btn-secondary">↺ Restart</button>
+      <button id="btn-new-game" class="btn-primary">✨ New Game</button>
+    </div>
+
+    <!-- Keyboard Shortcuts Guide -->
+    <footer class="keyboard-tips">
+      Keyboard: <span class="kbd">1-9</span> Input &bull; <span class="kbd">Arrows</span> Move &bull; <span class="kbd">N</span> Notes &bull; <span class="kbd">⌫</span> Erase &bull; <span class="kbd">Ctrl+Z</span> Undo
+    </footer>
+  </div>
+
+  <!-- Win Modal -->
+  <div id="modal-win" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-icon">🏆</div>
+      <h2 class="modal-title">Puzzle Solved!</h2>
+      <p class="modal-desc">Congratulations! You solved the puzzle with great precision.</p>
+
+      <div class="modal-stats-list">
+        <div class="stat-item">
+          <span>Difficulty:</span>
+          <strong id="win-difficulty">Medium</strong>
+        </div>
+        <div class="stat-item">
+          <span>Time:</span>
+          <strong id="win-time">00:00</strong>
+        </div>
+        <div class="stat-item">
+          <span>Mistakes Made:</span>
+          <strong id="win-mistakes">0</strong>
+        </div>
+        <div class="stat-item">
+          <span>Hints Used:</span>
+          <strong id="win-hints">0</strong>
+        </div>
+      </div>
+
+      <div id="win-best-badge" class="badge-new-record" style="display: none; margin-bottom: 16px;">
+        ★ New Personal Best Time! ★
+      </div>
+
+      <div class="modal-buttons">
+        <button id="btn-play-again" class="btn-primary">Play Another</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal (3 Mistakes) -->
+  <div id="modal-game-over" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-icon">⚠️</div>
+      <h2 class="modal-title">Game Over</h2>
+      <p class="modal-desc">You've reached 3 mistakes in this puzzle.</p>
+
+      <div class="modal-buttons">
+        <button id="btn-game-over-retry" class="btn-primary">Try Again</button>
+        <button id="btn-game-over-continue" class="btn-secondary">Keep Playing</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Statistics Modal -->
+  <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 440px;">
+      <h2 class="modal-title" style="margin-bottom: 16px;">Player Statistics</h2>
+      <div id="stats-content" style="width: 100%;"></div>
+      <div class="modal-buttons">
+        <button class="btn-secondary modal-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm New Game Modal -->
+  <div id="modal-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-icon">❓</div>
+      <h2 class="modal-title">Start New Game?</h2>
+      <p class="modal-desc">Your current puzzle progress will be lost.</p>
+
+      <div class="modal-buttons">
+        <button id="btn-confirm-no" class="btn-secondary">Cancel</button>
+        <button id="btn-confirm-yes" class="btn-primary">Start New</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/sudoku.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/confetti.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
