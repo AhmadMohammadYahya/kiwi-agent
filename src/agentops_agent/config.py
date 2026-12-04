@@ -15,8 +15,9 @@ class AgentConfig(BaseModel):
         default_factory=lambda: os.getenv("AGENTOPS_MODEL", "openai/gpt-4o-mini")
     )
     max_steps: int = Field(
-        default_factory=lambda: int(os.getenv("AGENTOPS_MAX_STEPS", "25"))
-    )
+        default_factory=lambda: int(os.getenv("AGENTOPS_MAX_STEPS", "0"))
+    )  # 0 = dynamic / unlimited (with loop guard & user interrupt)
+    repeat_tool_limit: int = 4
     max_context_tokens: int = Field(
         default_factory=lambda: int(os.getenv("AGENTOPS_MAX_CONTEXT_TOKENS", "32000"))
     )

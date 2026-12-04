@@ -75,10 +75,34 @@ def test_verify_code_and_run_command(tmp_path: Path) -> None:
     assert not res.ok
     assert "syntax error" in res.output.lower()
 
-    # Blocked command via run_command
-    res = tools.execute("run_command", {"command": "sudo rm -rf /"})
+    # Hard-blocked command via run_command
+    res = tools.execute("run_command", {"command": "rm -rf /"})
     assert not res.ok
     assert "blocked" in res.output.lower()
+
+    # Human approval flow: denied vs approved
+    (tmp_path / "scratch_dir").mkdir()
+    (tmp_path / "scratch_dir" / "a.txt").write_text("hi", encoding="utf-8")
+
+    # Denied by user
+    tools.approval_callback = lambda req: False
+    res = tools.execute("run_command", {"command": "rm -rf scratch_dir"})
+    assert not res.ok
+    assert "denied" in res.output.lower()
+    assert (tmp_path / "scratch_dir").exists()
+
+    # Approved by user
+    seen_reqs = []
+
+    def approve(req):
+        seen_reqs.append(req)
+        return True
+
+    tools.approval_callback = approve
+    res = tools.execute("run_command", {"command": "rm -rf scratch_dir"})
+    assert res.ok
+    assert len(seen_reqs) == 1
+    assert not (tmp_path / "scratch_dir").exists()
 
 
 def test_persistent_memory_tools(tmp_path: Path) -> None:

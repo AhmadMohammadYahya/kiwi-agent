@@ -145,3 +145,48 @@ def test_cross_session_persistence_and_compaction(tmp_path: Path) -> None:
     compacted, note = cm.compact(msgs)
     assert len(compacted) < len(msgs)
     assert "Compacted" in note
+
+
+def test_dynamic_steps_beyond_25_and_loop_guard(tmp_path: Path) -> None:
+    # 1. Verify dynamic mode runs >25 steps cleanly without hard cutoff
+    step_num = {"n": 0}
+
+    def long_run_completion(**_kwargs: Any) -> Any:
+        step_num["n"] += 1
+        n = step_num["n"]
+        if n <= 28:
+            return _fake_response(
+                content=f"Working on item {n}...",
+                tool_calls=[
+                    {
+                        "name": "write_file",
+                        "arguments": {"path": f"file_{n}.txt", "content": f"step {n}\n"},
+                    }
+                ],
+            )
+        return _fake_response(content="Completed all 28 steps dynamically!")
+
+    agent = CodingAgent(
+        AgentConfig(workspace=tmp_path, max_steps=0, auto_checkpoint=False),
+        completion_fn=long_run_completion,
+    )
+    events: list[AgentEvent] = []
+    final = agent.run_turn("Do 28 steps", on_event=events.append)
+    assert "28 steps" in final
+    assert agent.usage.tool_calls == 28
+    assert any(isinstance(e, AssistantMessage) and not e.is_final for e in events)
+    assert any(isinstance(e, AssistantMessage) and e.is_final for e in events)
+
+    # 2. Verify doom-loop guard stops identical repeating tool calls
+    def looping_completion(**_kwargs: Any) -> Any:
+        return _fake_response(
+            tool_calls=[{"name": "list_files", "arguments": {"path": "."}}]
+        )
+
+    loop_agent = CodingAgent(
+        AgentConfig(workspace=tmp_path, max_steps=0, repeat_tool_limit=3, auto_checkpoint=False),
+        completion_fn=looping_completion,
+    )
+    res = loop_agent.run_turn("Loop forever")
+    assert "identical consecutive tool calls" in res
+    assert loop_agent.usage.tool_calls == 3

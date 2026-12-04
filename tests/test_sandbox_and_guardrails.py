@@ -43,22 +43,37 @@ def test_sandbox_blocks_protected_agentops_dir(tmp_path: Path) -> None:
         sandbox.resolve_path(".agentops/agentops.db")
 
 
-def test_guardrails_blocks_dangerous_and_escape_commands(tmp_path: Path) -> None:
+def test_guardrails_blocks_dangerous_and_requests_approval(tmp_path: Path) -> None:
     g = CommandGuardrails(tmp_path, allow_network=False)
 
-    blocked_commands = [
-        "sudo ls",
+    # Catastrophic commands are always hard-blocked
+    hard_blocked = [
         "rm -rf /",
         "rm -rf ~",
+        "shutdown -h now",
+        "mkfs.ext4 /dev/sda1",
+    ]
+    for cmd in hard_blocked:
+        res = g.evaluate(cmd)
+        assert not res.allowed and res.decision == "block", f"Expected hard block: {cmd}"
+
+    # Risky commands pause for human approval instead of hard-blocking
+    approval_needed = [
+        "sudo ls",
         "cd .. && ls",
         "cat /etc/passwd",
-        "curl https://example.com",
+        "wget https://example.com",
         "printenv",
         "echo hi | sh",
+        "rm -rf temp_dir",
     ]
-    for cmd in blocked_commands:
+    for cmd in approval_needed:
         res = g.evaluate(cmd)
-        assert not res.allowed, f"Expected command to be blocked: {cmd}"
+        assert not res.allowed and res.decision == "ask_approval", f"Expected ask_approval: {cmd}"
+
+    # curl is explicitly allowed
+    curl_res = g.evaluate("curl -s http://localhost:8000/health")
+    assert curl_res.allowed and curl_res.decision == "allow"
 
 
 def test_guardrails_allows_safe_commands_and_scrubs_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

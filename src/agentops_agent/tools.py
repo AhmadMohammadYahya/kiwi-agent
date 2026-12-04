@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from .guardrails import CommandGuardrails
+from .guardrails import ApprovalRequest, CommandGuardrails
 from .sandbox import SandboxViolationError, WorkspaceSandbox
 
 
@@ -60,6 +60,7 @@ class ToolRegistry:
         guardrails: CommandGuardrails,
         *,
         memory_store: Any | None = None,
+        approval_callback: Callable[[ApprovalRequest], bool] | None = None,
         command_timeout: int = 30,
         max_file_read_bytes: int = 100_000,
         max_command_output_chars: int = 12_000,
@@ -67,6 +68,7 @@ class ToolRegistry:
         self.sandbox = sandbox
         self.guardrails = guardrails
         self.memory_store = memory_store
+        self.approval_callback = approval_callback
         self.command_timeout = command_timeout
         self.max_file_read_bytes = max_file_read_bytes
         self.max_command_output_chars = max_command_output_chars
@@ -480,12 +482,33 @@ class ToolRegistry:
 
     def run_command(self, command: str, timeout: int | None = None) -> ToolResult:
         verdict = self.guardrails.evaluate(command)
-        if not verdict.allowed:
+        if verdict.decision == "block":
             return ToolResult(
                 ok=False,
                 output=verdict.reason,
                 metadata={"guardrail": "blocked", "risk_level": verdict.risk_level},
             )
+
+        approved_by_human = False
+        if verdict.decision == "ask_approval":
+            if self.approval_callback is None:
+                return ToolResult(
+                    ok=False,
+                    output=f"{verdict.reason} (no human approver configured; blocked by default).",
+                    metadata={"guardrail": "approval_required", "risk_level": verdict.risk_level},
+                )
+            req = ApprovalRequest(
+                command=command,
+                reason=verdict.reason,
+                risk_level=verdict.risk_level,
+            )
+            if not self.approval_callback(req):
+                return ToolResult(
+                    ok=False,
+                    output=f"Command denied by user: {verdict.reason}",
+                    metadata={"guardrail": "denied_by_user", "risk_level": verdict.risk_level},
+                )
+            approved_by_human = True
 
         effective_timeout = min(timeout or self.command_timeout, 120)
         try:
@@ -519,7 +542,11 @@ class ToolRegistry:
         return ToolResult(
             ok=(proc.returncode == 0),
             output=f"Exit code: {proc.returncode}\n{combined}",
-            metadata={"exit_code": proc.returncode, "risk_level": verdict.risk_level},
+            metadata={
+                "exit_code": proc.returncode,
+                "risk_level": verdict.risk_level,
+                "approved_by_human": approved_by_human,
+            },
         )
 
     def verify_code(

@@ -141,7 +141,15 @@
 
       // Timer Pause/Resume
       this.btnPause.addEventListener('click', () => this.togglePause());
-      this.pauseOverlay.addEventListener('click', () => this.togglePause(false));
+      const resumeGame = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        this.togglePause(false);
+      };
+      this.pauseOverlay.addEventListener('click', resumeGame);
+      this.pauseOverlay.addEventListener('touchend', resumeGame);
 
       // Theme toggle
       this.btnThemeToggle.addEventListener('click', () => this.cycleTheme());
@@ -257,6 +265,7 @@
 
       this.updateNotesBadge();
       this.renderBoard();
+      this.togglePause(false);
       this.updateStatsBar();
       this.updateNumberPadCounts();
       this.updateUndoRedoButtons();
@@ -284,6 +293,7 @@
       this.redoStack = [];
 
       this.renderBoard();
+      this.togglePause(false);
       this.updateStatsBar();
       this.updateNumberPadCounts();
       this.updateUndoRedoButtons();
@@ -334,6 +344,15 @@
         return;
       }
 
+      // If paused, pressing P, Space, Enter, or Escape resumes
+      if (this.isPaused) {
+        if (e.key === 'p' || e.key === 'P' || e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault();
+          this.togglePause(false);
+        }
+        return;
+      }
+
       // Pause toggle on 'p' or Pause key
       if (e.key === 'p' || e.key === 'P') {
         if (!e.ctrlKey && !e.metaKey) {
@@ -342,7 +361,7 @@
         }
       }
 
-      if (this.isPaused || this.isWon || this.isGameOver) return;
+      if (this.isWon || this.isGameOver) return;
 
       // Undo / Redo keyboard shortcuts
       if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {

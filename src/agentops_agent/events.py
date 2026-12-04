@@ -14,7 +14,7 @@ class AgentEvent:
 @dataclass
 class StepStarted(AgentEvent):
     step: int
-    max_steps: int
+    max_steps: int  # 0 means dynamic / unlimited
     context_tokens: int
 
 
@@ -38,6 +38,7 @@ class ToolCallFinished(AgentEvent):
 class AssistantMessage(AgentEvent):
     step: int
     content: str
+    is_final: bool = True
 
 
 @dataclass

@@ -19,6 +19,7 @@ from .events import (
     ToolCallFinished,
     ToolCallStarted,
 )
+from .guardrails import ApprovalRequest
 from .tui import AgentOpsTUI
 
 
@@ -45,7 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-steps",
         type=int,
         default=None,
-        help="Maximum reasoning/tool steps per user turn.",
+        help="Optional per-turn step cap (0 = dynamic / unlimited, the default).",
     )
     parser.add_argument(
         "--max-context-tokens",
@@ -80,18 +81,30 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _print_cli_event(event: AgentEvent) -> None:
     if isinstance(event, StepStarted):
-        print(f"\n[Step {event.step}/{event.max_steps} | ctx ~{event.context_tokens} tok]")
+        label = f"Step {event.step}/{event.max_steps}" if event.max_steps > 0 else f"Step {event.step}"
+        print(f"\n[{label} | ctx ~{event.context_tokens} tok]")
     elif isinstance(event, ToolCallStarted):
         print(f"  -> {event.tool_name}({event.arguments})")
     elif isinstance(event, ToolCallFinished):
         status = "OK" if event.ok else "ERR"
         print(f"  <- {event.tool_name} [{status} {event.duration_ms:.0f}ms]")
     elif isinstance(event, AssistantMessage):
-        print(f"\n{event.content}")
+        prefix = "\n" if event.is_final else "AgentOps: "
+        print(f"{prefix}{event.content}")
     elif isinstance(event, SystemNotice):
         print(f"[Notice] {event.message}")
     elif isinstance(event, AgentError):
         print(f"[Error] {event.message}")
+
+
+def _cli_approval_prompt(req: ApprovalRequest) -> bool:
+    print(f"\n[APPROVAL REQUIRED | risk={req.risk_level}] {req.reason}")
+    print(f"  Command: {req.command}")
+    try:
+        ans = input("  Approve execution? [y/N]: ").strip().lower()
+    except EOFError:
+        return False
+    return ans in {"y", "yes"}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -118,6 +131,7 @@ def main(argv: list[str] | None = None) -> None:
     agent = CodingAgent(config)
 
     if args.once:
+        agent.set_approval_callback(_cli_approval_prompt)
         agent.run_turn(args.once, on_event=_print_cli_event)
         print(f"\nUsage: {agent.usage.format_compact()}")
         return

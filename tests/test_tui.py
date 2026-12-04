@@ -49,8 +49,71 @@ async def test_tui_mounts_with_green_banner_and_handles_commands(tmp_path: Path)
         await pilot.pause()
         assert agent.config.model == "gemini/gemini-2.5-flash"
 
+        prompt_input.value = "/max-steps 50"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.config.max_steps == 50
+
+        prompt_input.value = "/max-steps auto"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert agent.config.max_steps == 0
+
         prompt_input.value = "Say hello"
         await pilot.press("enter")
         await pilot.pause(0.3)
 
         assert agent.usage.total_tokens == 35
+
+
+@pytest.mark.asyncio
+async def test_tui_approval_modal_flow(tmp_path: Path) -> None:
+    import json
+
+    (tmp_path / "to_delete").mkdir()
+    (tmp_path / "to_delete" / "tmp.txt").write_text("bye", encoding="utf-8")
+
+    calls = {"n": 0}
+
+    def tool_then_done(**_kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content="Removing temporary folder with your approval.",
+                            tool_calls=[
+                                SimpleNamespace(
+                                    id="call_1",
+                                    type="function",
+                                    function=SimpleNamespace(
+                                        name="run_command",
+                                        arguments=json.dumps({"command": "rm -rf to_delete"}),
+                                    ),
+                                )
+                            ],
+                        )
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=10, completion_tokens=10, total_tokens=20),
+            )
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="Deleted!", tool_calls=None))],
+            usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5, total_tokens=15),
+        )
+
+    agent = CodingAgent(AgentConfig(workspace=tmp_path, auto_checkpoint=False), completion_fn=tool_then_done)
+    app = AgentOpsTUI(agent)
+
+    async with app.run_test(size=(120, 40)) as pilot:
+        prompt_input = app.query_one("#prompt-input", Input)
+        prompt_input.value = "Delete to_delete"
+        await pilot.press("enter")
+        await pilot.pause(0.25)
+
+        # ApprovalModal should now be active; press 'y' to approve
+        await pilot.press("y")
+        await pilot.pause(0.35)
+
+        assert not (tmp_path / "to_delete").exists()

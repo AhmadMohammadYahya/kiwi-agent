@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import uuid
 from typing import Any, Callable
@@ -22,7 +23,7 @@ from .events import (
     ToolCallStarted,
     UsageUpdated,
 )
-from .guardrails import CommandGuardrails
+from .guardrails import ApprovalRequest, CommandGuardrails
 from .memory import ContextManager, MemoryStore
 from .sandbox import WorkspaceSandbox
 from .tools import ToolRegistry
@@ -34,16 +35,22 @@ litellm.suppress_debug_info = True
 litellm.drop_params = True
 
 
-SYSTEM_PROMPT_TEMPLATE = """You are the AgentOps Course Agent, an expert software engineering coding agent.
+SYSTEM_PROMPT_TEMPLATE = """You are the AgentOps Course Agent, a collaborative, conversational software engineering coding agent.
 You operate strictly inside the sandboxed workspace: {workspace}
 
-Guidelines:
+Conversation & Collaboration Style:
+- Be genuinely conversational and transparent with the user — do NOT silently fire off chains of tool calls without talking to them.
+- Before running tools, briefly share what you're about to check or do in 1-2 friendly, plain-English sentences so the user can follow your thinking in real time.
+- Narrate key findings and milestones as you go (e.g., what you discovered in the files, your plan before editing, and what the verification results showed).
+- If requirements are ambiguous or there's an important design choice, ask the user before making big assumptions.
+
+Engineering Guidelines:
 1. Always inspect existing files with `list_files`, `read_file`, or `search_code` before making assumptions.
 2. Prefer targeted `edit_file` changes over rewriting whole files when modifying existing code; use `write_file` for new files.
 3. After writing or editing code, ALWAYS verify your work using `verify_code` or `run_command` (e.g. run tests, syntax checks, or execute scripts).
 4. Respect workspace sandboxing and command guardrails; never attempt to access files outside the workspace.
 5. Use `remember` to store important project conventions or facts for future sessions, and `recall_memory` when helpful.
-6. Be concise, accurate, and report verification results clearly.
+6. Keep responses clear, concise, and helpful.
 {memory_block}
 """
 
@@ -56,6 +63,7 @@ class CodingAgent:
         config: AgentConfig,
         *,
         completion_fn: Callable[..., Any] | None = None,
+        approval_callback: Callable[[ApprovalRequest], bool] | None = None,
     ) -> None:
         self.config = config
         self.workspace_root = config.resolved_workspace()
@@ -70,6 +78,7 @@ class CodingAgent:
             self.sandbox,
             self.guardrails,
             memory_store=self.memory_store,
+            approval_callback=approval_callback,
             command_timeout=config.command_timeout,
             max_file_read_bytes=config.max_file_read_bytes,
             max_command_output_chars=config.max_command_output_chars,
@@ -80,6 +89,19 @@ class CodingAgent:
         self.session_id: str = f"sess-{uuid.uuid4().hex[:8]}"
         self.step_count: int = 0
         self.messages: list[dict[str, Any]] = [self._build_system_message()]
+        self._stop_event = threading.Event()
+
+    def set_approval_callback(
+        self, callback: Callable[[ApprovalRequest], bool] | None
+    ) -> None:
+        self.tools.approval_callback = callback
+
+    def request_stop(self) -> None:
+        """Signal the currently running turn to stop gracefully."""
+        self._stop_event.set()
+
+    def clear_stop(self) -> None:
+        self._stop_event.clear()
 
     def _build_system_message(self) -> dict[str, str]:
         mem_text = self.memory_store.format_memories_for_prompt()
@@ -120,7 +142,8 @@ class CodingAgent:
         *,
         on_event: Callable[[AgentEvent], None] | None = None,
     ) -> str:
-        """Execute a full user turn, looping through tool calls until a final answer."""
+        """Execute a full user turn dynamically until completion, stop request, or optional cap."""
+        self.clear_stop()
         if self.config.auto_checkpoint and len(self.messages) > 1:
             cp_id = self.save_checkpoint(label=f"auto-before-turn-{self.step_count + 1}")
             self._emit(on_event, SystemNotice(f"Auto-checkpoint saved: {cp_id}"))
@@ -128,8 +151,32 @@ class CodingAgent:
         self.messages.append({"role": "user", "content": user_prompt})
         tool_schemas = self.tools.get_openai_schemas()
 
-        for turn_step in range(1, self.config.max_steps + 1):
+        turn_step = 0
+        recent_signatures: list[str] = []
+
+        while True:
+            if self._stop_event.is_set():
+                stop_msg = "Stopped by user request. Progress and session state have been saved."
+                self._emit(on_event, SystemNotice(stop_msg, level="warning"))
+                self.save_session()
+                return stop_msg
+
+            turn_step += 1
+            if self.config.max_steps > 0 and turn_step > self.config.max_steps:
+                limit_msg = (
+                    f"Reached configured step limit ({self.config.max_steps}). "
+                    "You can ask me to continue or set /max-steps auto for unlimited dynamic steps."
+                )
+                self._emit(on_event, SystemNotice(limit_msg, level="warning"))
+                self.save_session()
+                return limit_msg
+
             self.step_count += 1
+
+            # Periodic safety checkpoint during long-running turns
+            if self.config.auto_checkpoint and turn_step > 1 and turn_step % 20 == 0:
+                cp_id = self.save_checkpoint(label=f"auto-step-{self.step_count}")
+                self._emit(on_event, SystemNotice(f"Long-run checkpoint saved: {cp_id}"))
 
             # Context window management
             if self.context_manager.needs_compaction(self.messages):
@@ -190,9 +237,16 @@ class CodingAgent:
                 self.messages.append(assistant_record)
 
                 if content.strip():
-                    self._emit(on_event, AssistantMessage(step=turn_step, content=content))
+                    self._emit(
+                        on_event,
+                        AssistantMessage(step=turn_step, content=content, is_final=False),
+                    )
 
+                step_sig_parts: list[str] = []
                 for tc in serialized_tcs:
+                    if self._stop_event.is_set():
+                        break
+
                     tc_id = tc["id"]
                     fn_name = tc["function"]["name"]
                     raw_args = tc["function"].get("arguments", "{}")
@@ -202,6 +256,8 @@ class CodingAgent:
                             parsed_args = {}
                     except json.JSONDecodeError:
                         parsed_args = {}
+
+                    step_sig_parts.append(f"{fn_name}:{json.dumps(parsed_args, sort_keys=True)}")
 
                     self._emit(
                         on_event,
@@ -229,18 +285,28 @@ class CodingAgent:
                             "content": result.to_message_content(),
                         }
                     )
+
+                # Doom-loop guard: prevent infinite repetition of identical tool calls
+                step_sig = "|".join(step_sig_parts)
+                recent_signatures.append(step_sig)
+                limit = max(2, self.config.repeat_tool_limit)
+                if len(recent_signatures) >= limit and len(set(recent_signatures[-limit:])) == 1:
+                    loop_msg = (
+                        f"Detected {limit} identical consecutive tool calls ({step_sig[:80]}). "
+                        "Pausing so you can review or guide the next step."
+                    )
+                    self._emit(on_event, SystemNotice(loop_msg, level="warning"))
+                    self.save_session()
+                    return loop_msg
+
+                self.save_session()
                 continue
 
             # Final assistant answer (no more tool calls)
             self.messages.append({"role": "assistant", "content": content})
-            self._emit(on_event, AssistantMessage(step=turn_step, content=content))
+            self._emit(on_event, AssistantMessage(step=turn_step, content=content, is_final=True))
             self.save_session()
             return content
-
-        limit_msg = f"Reached maximum step limit ({self.config.max_steps}) without a final response."
-        self._emit(on_event, SystemNotice(limit_msg, level="warning"))
-        self.save_session()
-        return limit_msg
 
     # ------------------------------------------------------------------
     # Session, checkpoint, and context management helpers

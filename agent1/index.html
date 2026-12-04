@@ -54,13 +54,6 @@
     <!-- Board Area -->
     <div class="board-wrapper">
       <div id="sudoku-board" class="sudoku-board" role="grid" aria-label="Sudoku Grid"></div>
-      
-      <!-- Pause Overlay -->
-      <div id="pause-overlay" class="pause-overlay hidden" role="dialog" aria-label="Game Paused">
-        <div class="pause-icon">▶</div>
-        <p>Game Paused</p>
-        <small style="opacity: 0.8;">Tap anywhere to resume</small>
-      </div>
     </div>
 
     <!-- Controls / Action Bar -->
@@ -116,6 +109,13 @@
     <footer class="keyboard-tips">
       Keyboard: <span class="kbd">1-9</span> Input &bull; <span class="kbd">Arrows</span> Move &bull; <span class="kbd">N</span> Notes &bull; <span class="kbd">⌫</span> Erase &bull; <span class="kbd">Ctrl+Z</span> Undo
     </footer>
+  </div>
+
+  <!-- Pause Overlay (Full-screen) -->
+  <div id="pause-overlay" class="pause-overlay hidden" role="dialog" aria-modal="true" aria-label="Game Paused">
+    <div class="pause-icon" aria-hidden="true">▶</div>
+    <p>Game Paused</p>
+    <small>Tap anywhere to resume</small>
   </div>
 
   <!-- Win Modal -->

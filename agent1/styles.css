@@ -395,6 +395,11 @@ header {
   line-height: 1;
 }
 
+/* Utility */
+.hidden {
+  display: none !important;
+}
+
 /* Blurred Board During Pause */
 .board-blurred {
   filter: blur(8px);
@@ -403,27 +408,58 @@ header {
 
 /* Pause Overlay */
 .pause-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  z-index: 10;
+  z-index: 1000;
   color: #fff;
   cursor: pointer;
-  gap: 12px;
+  gap: 16px;
+  user-select: none;
+  touch-action: manipulation;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.pause-overlay.hidden {
+  display: none !important;
 }
 
 .pause-overlay .pause-icon {
-  font-size: 2.8rem;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.2rem;
+  padding-left: 5px;
+  box-shadow: 0 10px 25px rgba(79, 70, 229, 0.5);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.pause-overlay:hover .pause-icon {
+  transform: scale(1.1);
+  background: var(--primary-hover);
 }
 
 .pause-overlay p {
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.pause-overlay small {
+  font-size: 0.95rem;
+  opacity: 0.85;
 }
 
 /* ==========================================================================
